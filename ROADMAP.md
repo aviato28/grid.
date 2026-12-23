@@ -55,7 +55,7 @@ North star: **pick photos, get a beautiful page, print it.** Everything else is 
 - [ ] Edits commit as they are made; survive rotation and process death; reopen the sheet that was open.
 
 ### 2. Simplicity
-- [ ] **Looks**: ~8 one-tap designs (frame + font + layout + filter) previewed on the user's own photos. First set: Classic, Summer '98, Noir, Love letter, Passport, plus ~3 TBD. Save your own Look.
+- [ ] **Looks**: ~8 one-tap designs (frame + font + layout + filter) previewed on the user's own photos. Proposed set: Classic, Summer '98, Noir, Love letter, Airmail (was "Passport", which is already a shape), Gallery, Garden, Blue hour. Save your own Look.
 - [ ] "Fine-tune" holds every existing style/filter control, one level down. Nothing is removed.
 - [ ] Edit on the page: tap a card, it grows in place, type the caption on the card, swipe to the next card.
 - [ ] Drag cards on the page to reorder; remove the Reorder screen and the "Group same shapes" switch.
@@ -75,7 +75,7 @@ North star: **pick photos, get a beautiful page, print it.** Everything else is 
 - [ ] Accent once per screen; mono type only for measurements; sentence-case labels.
 
 ### Before building
-- [ ] Mock-ups approved by the owner
+- [ ] Mock-ups approved by the owner (https://claude.ai/artifact/HfVqbYJHW5oKWXHimxRDqQ)
 
 ## Later (ideas, unprioritised)
 - Paper sizes: Letter, A3, 4×6 (A4 only for now)
