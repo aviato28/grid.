@@ -40,7 +40,6 @@ internal fun changelogLines(body: String): List<String> =
 fun UpdateSheet(state: UpdateState, onInstall: () -> Unit, onRetryInstall: () -> Unit, onDismiss: () -> Unit) {
     val visible = state is UpdateState.Available || state is UpdateState.Downloading || state is UpdateState.ReadyToInstall
     if (!visible) return
-    val accent = GridTheme.colors.accent
     val muted = GridTheme.colors.muted
 
     ModalBottomSheet(
@@ -59,7 +58,7 @@ fun UpdateSheet(state: UpdateState, onInstall: () -> Unit, onRetryInstall: () ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Update available · ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (version != null) {
-                    Text("v$version", fontFamily = JetBrainsMono, fontSize = 16.sp, color = accent)
+                    Text("v$version", fontFamily = JetBrainsMono, fontSize = 16.sp, color = muted)
                 }
             }
             if (state is UpdateState.Available) {
@@ -77,7 +76,7 @@ fun UpdateSheet(state: UpdateState, onInstall: () -> Unit, onRetryInstall: () ->
                     LinearProgressIndicator(
                         progress = { state.progress },
                         modifier = Modifier.fillMaxWidth().height(2.dp),
-                        color = accent,
+                        color = MaterialTheme.colorScheme.primary,
                         trackColor = GridTheme.colors.line,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -99,7 +98,7 @@ private fun SheetButton(text: String, onClick: () -> Unit) {
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
             containerColor = GridTheme.colors.accent,
-            contentColor = androidx.compose.ui.graphics.Color.White,
+            contentColor = GridTheme.colors.onAccent,
         ),
     ) { Text(text, fontWeight = FontWeight.Medium) }
 }

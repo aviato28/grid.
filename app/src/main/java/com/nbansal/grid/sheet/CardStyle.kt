@@ -76,7 +76,8 @@ data class CardStyle(
     val textSize: TextSize = TextSize.M,
     val textColor: TextColor = TextColor.Ink,
     val frameColor: FrameColor? = null,
-    val layout: FooterLayout = FooterLayout.CaptionOnly,
+    /** Null is "Auto": see [Card.shown]. */
+    val layout: FooterLayout? = null,
     val align: Align = Align.Center,
     val dateFormat: DateFormat = DateFormat.DayMonthYear,
 )

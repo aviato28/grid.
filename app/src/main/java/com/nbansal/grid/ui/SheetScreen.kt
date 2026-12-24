@@ -1,60 +1,33 @@
 package com.nbansal.grid.ui
 
-import android.content.Intent
-import android.graphics.Bitmap
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.sp
-import com.nbansal.grid.layout.CardGroup
-import com.nbansal.grid.layout.CardTemplate
-import com.nbansal.grid.layout.packSheet
-import com.nbansal.grid.sheet.Card
-import com.nbansal.grid.sheet.commonTemplate
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,364 +35,204 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nbansal.grid.layout.SheetPage
-import com.nbansal.grid.sheet.CardStyle
-import com.nbansal.grid.filter.FilterSettings
-import com.nbansal.grid.sheet.ExportState
+import com.nbansal.grid.sheet.Scope
 import com.nbansal.grid.sheet.SheetViewModel
+import com.nbansal.grid.sheet.expandCopies
+import com.nbansal.grid.sheet.packCards
 import com.nbansal.grid.ui.theme.GridTheme
-import com.nbansal.grid.ui.theme.MonoLabel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
-private const val PREVIEW_PX_PER_MM = 5f
+private enum class Panel { None, FineTune, Shape, Copies, Repeat }
 
+/** The page: pages of cards, the looks, and the tools. */
 @Composable
-fun SheetScreen(vm: SheetViewModel, onBack: () -> Unit, onEdit: (Int) -> Unit, onReorder: () -> Unit) {
+fun SheetScreen(vm: SheetViewModel, onBack: () -> Unit, onEdit: (Int) -> Unit, onPrint: () -> Unit) {
     val colors = GridTheme.colors
     val cards by vm.cards.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
-    val group by vm.groupByShape.collectAsStateWithLifecycle()
+    val selecting by vm.selecting.collectAsStateWithLifecycle()
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val openId by vm.openId.collectAsStateWithLifecycle()
     val sheetStyle by vm.style.collectAsStateWithLifecycle()
     val sheetFilter by vm.filter.collectAsStateWithLifecycle()
     val name by vm.name.collectAsStateWithLifecycle()
-    var showFilter by remember { mutableStateOf(false) }
+    val canUndo by vm.canUndo.collectAsStateWithLifecycle()
+    val canRedo by vm.canRedo.collectAsStateWithLifecycle()
     var renaming by remember { mutableStateOf(false) }
-    var showStyle by remember { mutableStateOf(false) }
-    var showShapes by remember { mutableStateOf(false) }
-    val templateIds = cards.map { it.templateId }
-    val pages = remember(templateIds, group) { packSheet(cards.map { it.template }, group) }
+    var panel by rememberSaveable { mutableStateOf(Panel.None) }
+    val shapes = cards.map { it.templateId to it.copies }
+    val pages = remember(shapes) { packCards(cards) }
+    val printed = remember(shapes) { expandCopies(cards).size }
+    val scope = Scope.of(selection)
     val pickMore = rememberPhotoPicker { vm.addPhotos(it) }
     val pagerState = rememberPagerState { pages.size }
-    val selecting = selection.isNotEmpty()
-    BackHandler(enabled = selecting) { vm.clearSelection() }
-    val common = commonTemplate(cards)
+    BackHandler(enabled = selecting) { vm.stopSelecting() }
+    // Restored after process death: wait for the draft, or leave if it is gone.
+    if (loading || openId == null) {
+        if (!loading) LaunchedEffect(Unit) { onBack() }
+        LoadingBox()
+        return
+    }
+    // Fine-tune and Shape shrink the page into the space above them.
+    val focused = panel == Panel.FineTune || panel == Panel.Shape
+    val nothingPicked = selecting && selection.isEmpty()
+    val close = { panel = Panel.None }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (selecting) vm.clearSelection() else onBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, if (selecting) "Clear selection" else "Back")
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (selecting) "${selection.size} selected" else name,
-                    Modifier.clickable(enabled = !selecting) { renaming = true },
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-                Text(
-                    "${cards.size} ${if (cards.size == 1) "card" else "cards"} · ${pages.size} ${if (pages.size == 1) "page" else "pages"}",
-                    style = MonoLabel, color = colors.muted,
-                )
-            }
-            if (selecting) {
-                TextButton(onClick = vm::selectAll) { Text("Select all", color = colors.accent) }
-                TextButton(onClick = vm::clearSelection) { Text("Clear", color = colors.muted) }
-            }
-        }
-        if (pages.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("No photos. Add some to start.", color = colors.muted)
-            }
-        } else {
-            HorizontalPager(pagerState, Modifier.weight(1f).fillMaxWidth(), key = { it }) { i ->
-                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    PagePreview(
-                        vm, pages.getOrNull(i) ?: return@Box, cards, sheetStyle, sheetFilter, selection,
-                        onTap = { idx ->
-                            if (selecting) vm.toggleSelect(cards[idx].id) else onEdit(idx)
-                        },
-                        onLongPress = { idx -> vm.toggleSelect(cards[idx].id) },
-                    )
+    Box(Modifier.fillMaxSize().background(if (focused) colors.desk else MaterialTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.statusBarsPadding())
+            if (!focused) {
+                if (selecting) SelectionTopBar(selection.size, canUndo, vm)
+                else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(GridIcons.Back, "Back") }
+                    Column(Modifier.weight(1f).clickable(onClickLabel = "Rename") { renaming = true }.padding(4.dp)) {
+                        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "$printed ${if (printed == 1) "card" else "cards"} · ${pages.size} ${if (pages.size == 1) "page" else "pages"}",
+                            style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1,
+                        )
+                    }
+                    if (canUndo) IconButton(onClick = vm::undo) { Icon(GridIcons.Undo, "Undo") }
+                    if (canRedo) IconButton(onClick = vm::redo) { Icon(GridIcons.Redo, "Redo") }
+                    TextButton(onClick = { vm.startSelecting() }, enabled = cards.isNotEmpty()) { Text("Select") }
                 }
             }
-            Text(
-                "${pagerState.currentPage + 1} / ${pages.size}",
-                Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                style = MonoLabel, color = colors.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-        HorizontalDivider(color = colors.line)
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                ToolButton("Shapes", enabled = cards.isNotEmpty()) { showShapes = true }
-                ToolButton("Style", enabled = cards.isNotEmpty()) { showStyle = true }
-                ToolButton("Filter", enabled = cards.isNotEmpty()) { showFilter = true }
-                ToolButton("Reorder", enabled = cards.size > 1, onClick = onReorder)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    Modifier.border(1.dp, colors.line, MaterialTheme.shapes.small)
-                        .clickable(enabled = cards.isNotEmpty()) { showShapes = true }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                ) { Text(common?.let { "${it.displayName} ${it.sizeLabel}" } ?: "Mixed shapes", style = MonoLabel) }
-                OutlinedButton(
-                    onClick = pickMore,
-                    shape = MaterialTheme.shapes.small,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
-                ) { Text("+ Add", color = MaterialTheme.colorScheme.onSurface) }
-                Spacer(Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = vm::startExport,
-                enabled = cards.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = MaterialTheme.shapes.small,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
-            ) { Text("Export PDF", fontWeight = FontWeight.Medium) }
-        }
-    }
-    if (showStyle) StyleSheet(sheetStyle, vm::setStyle) { showStyle = false }
-    if (showFilter) FilterSheet(vm, sheetFilter, cards.firstNotNullOfOrNull { c -> c.filledSlots.firstOrNull()?.uri }) { showFilter = false }
-    if (renaming) NameDialog("Rename sheet", name, { renaming = false }) { vm.setName(it); renaming = false }
-    if (showShapes) ShapeSheet(vm, cards, selection, group) { showShapes = false }
-    ExportSheet(vm)
-}
-
-@Composable
-private fun PagePreview(
-    vm: SheetViewModel, page: SheetPage, cards: List<Card>, sheetStyle: CardStyle, sheetFilter: FilterSettings, selection: Set<Long>,
-    onTap: (Int) -> Unit, onLongPress: (Int) -> Unit,
-) {
-    val tap by rememberUpdatedState(onTap)
-    val longPress by rememberUpdatedState(onLongPress)
-    // Only this page's cards matter: changes elsewhere do not trigger a re-render.
-    val pageCards = page.items.map { cards.getOrNull(it.index) }
-    val sameShape = page.items.map { it.index }.map { i -> cards.take(i).count { c -> c.templateId == cards[i].templateId } }
-    var image by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(pageCards, sameShape, page, sheetStyle, sheetFilter) {
-        if (pageCards.any { it == null }) return@LaunchedEffect
-        val bmp: Bitmap = vm.renderPreview(page, cards, sheetStyle, sheetFilter, PREVIEW_PX_PER_MM)
-        image = bmp.asImageBitmap()
-    }
-    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val accent = GridTheme.colors.accent
-    fun hit(o: Offset): Int {
-        if (size.width == 0) return -1
-        val x = o.x / size.width * vm.paper.widthMm
-        val y = o.y / size.height * vm.paper.heightMm
-        return page.items.firstOrNull { it.rect.contains(x, y) }?.index ?: -1
-    }
-    Box(
-        Modifier
-            .aspectRatio(vm.paper.widthMm / vm.paper.heightMm)
-            .shadow(8.dp, androidx.compose.foundation.shape.RoundedCornerShape(1.dp))
-            .background(Color.White)
-            .onSizeChanged { size = it }
-            .pointerInput(page, size) {
-                detectTapGestures(
-                    onTap = { o: Offset -> hit(o).let { if (it >= 0) tap(it) } },
-                    onLongPress = { o: Offset -> hit(o).let { if (it >= 0) longPress(it) } },
-                )
-            },
-    ) {
-        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
-        if (selection.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
-            val s = this.size.width / vm.paper.widthMm
-            for (item in page.items) {
-                if (cards.getOrNull(item.index)?.id !in selection) continue
-                val r = item.rect
-                val tl = Offset(r.left * s, r.top * s)
-                val sz = Size(r.width * s, r.height * s)
-                drawRect(accent.copy(alpha = 0.16f), tl, sz)
-                drawRect(accent, tl, sz, style = Stroke(width = 2.5.dp.toPx()))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun ShapeSheet(vm: SheetViewModel, cards: List<Card>, selection: Set<Long>, group: Boolean, onDismiss: () -> Unit) {
-    val colors = GridTheme.colors
-    val targets = if (selection.isEmpty()) cards else cards.filter { it.id in selection }
-    val current = commonTemplate(targets)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text("Shape", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Text(
-                if (selection.isEmpty()) "Applies to all ${cards.size} cards" else "Applies to ${selection.size} selected",
-                style = MonoLabel, color = colors.muted,
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("GROUP SAME SHAPES", style = MonoLabel, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = group, onCheckedChange = vm::setGroupByShape,
-                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = Color.White),
+            if (pages.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Text("No photos yet. Add some to start.", color = colors.muted)
+                }
+            } else {
+                PagesView(
+                    vm, pages, cards, sheetStyle, sheetFilter, selection, pagerState,
+                    Modifier.weight(1f).fillMaxWidth().padding(vertical = if (focused) 8.dp else 0.dp),
+                    enabled = !focused,
+                    onTap = { i -> if (selecting) vm.toggleSelect(cards[i].id) else onEdit(i) },
+                    onLongPress = { i -> vm.toggleSelect(cards[i].id) },
+                    onMove = vm::move,
+                    onFreeSpot = pickMore,
                 )
             }
-            for (g in CardGroup.entries) {
-                SectionLabel(g.label.uppercase())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (t in CardTemplate.All.filter { it.group == g }) {
-                        ShapeOption(vm, t, selected = current?.id == t.id) { vm.applyShape(t.id); onDismiss() }
+            if (!focused) {
+                PageIndicator(pagerState.currentPage, pages.size)
+                val free = pages.lastOrNull()?.free?.size ?: 0
+                if (free > 0 && !selecting) FreeRow(free, pickMore) { panel = Panel.Repeat }
+                if (cards.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Looks", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                        Text(
+                            if (nothingPicked) "Tap cards to select them" else "Changes ${scopeLabel(scope, cards)}",
+                            style = MaterialTheme.typography.bodySmall, color = colors.muted,
+                        )
+                    }
+                    LooksRow(vm, scope, Modifier.fillMaxWidth(), enabled = !nothingPicked)
+                }
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (selecting) Arrangement.SpaceEvenly else Arrangement.Start,
+                ) {
+                    if (selecting) {
+                        val some = selection.isNotEmpty()
+                        Tool(GridIcons.Shape, "Shape", some) { panel = Panel.Shape }
+                        Tool(GridIcons.Tune, "Fine-tune", some) { panel = Panel.FineTune }
+                        Tool(GridIcons.Copies, "Copies", some) { panel = Panel.Copies }
+                        Tool(GridIcons.Duplicate, "Duplicate", some) { vm.duplicateSelected() }
+                        Tool(GridIcons.Remove, "Remove", some) { vm.removeSelected() }
+                    } else {
+                        Tool(GridIcons.Add, "Add", true, pickMore)
+                        Tool(GridIcons.Shape, "Shape", cards.isNotEmpty()) { panel = Panel.Shape }
+                        Tool(GridIcons.Tune, "Fine-tune", cards.isNotEmpty()) { panel = Panel.FineTune }
+                        Button(
+                            onClick = onPrint,
+                            enabled = cards.isNotEmpty(),
+                            modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp).heightIn(min = 52.dp),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                        ) { Text("Print", fontSize = 17.sp, fontWeight = FontWeight.Medium) }
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            when (panel) {
+                Panel.FineTune -> FineTuneSheet(vm, scope, close)
+                Panel.Shape -> ShapeSheet(vm, scope, close)
+                else -> {}
+            }
+        }
+        if (panel == Panel.Copies || panel == Panel.Repeat) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).pointerInput(Unit) { detectTapGestures { close() } })
+            val bottom = Modifier.align(Alignment.BottomCenter)
+            if (panel == Panel.Copies) CopiesSheet(vm, scope, close, bottom) else RepeatSheet(vm, close, bottom)
+        }
+    }
+    if (renaming) NameDialog("Rename sheet", name, { renaming = false }) { vm.setName(it); renaming = false }
+}
+
+@Composable
+private fun SelectionTopBar(count: Int, canUndo: Boolean, vm: SheetViewModel) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = vm::stopSelecting) { Icon(GridIcons.Close, "Stop selecting") }
+        Text(
+            "$count ${if (count == 1) "card" else "cards"} selected", Modifier.weight(1f).padding(4.dp),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1,
+        )
+        if (canUndo) IconButton(onClick = vm::undo) { Icon(GridIcons.Undo, "Undo") }
+        TextButton(onClick = vm::selectAll) { Text("All") }
+    }
+}
+
+/** Dots for a few pages, "3 / 12" for many, nothing for one. */
+@Composable
+private fun PageIndicator(current: Int, count: Int) {
+    if (count < 2) return
+    val colors = GridTheme.colors
+    Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) {
+        if (count > 8) Text("${current + 1} / $count", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(count) { i ->
+                Box(Modifier.size(6.dp).background(if (i == current) MaterialTheme.colorScheme.onBackground else colors.line, CircleShape))
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShapeOption(vm: SheetViewModel, t: CardTemplate, selected: Boolean, onClick: () -> Unit) {
-    val colors = GridTheme.colors
-    val thumb by produceState<ImageBitmap?>(null, t.id) { value = vm.thumbnail(t).asImageBitmap() }
+private fun FreeRow(free: Int, onAdd: () -> Unit, onRepeat: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (free == 1) "1 free spot" else "$free free spots",
+            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = GridTheme.colors.muted,
+        )
+        TextButton(onClick = onAdd) { Text("Add photos") }
+        Text("·", color = GridTheme.colors.muted)
+        TextButton(onClick = onRepeat) { Text("Repeat favourites") }
+    }
+}
+
+/** An icon over its name. */
+@Composable
+private fun Tool(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.width(96.dp).border(if (selected) 2.dp else 1.dp, if (selected) colors.accent else colors.line, MaterialTheme.shapes.small)
-            .clickable(onClick = onClick).padding(8.dp),
+        Modifier.widthIn(min = 64.dp).heightIn(min = 56.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.4f)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(80.dp), contentAlignment = Alignment.Center) {
-            thumb?.let { Image(it, t.displayName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(t.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        Text(t.sizeLabel, style = MonoLabel.copy(fontSize = 10.sp), color = colors.muted, maxLines = 1)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ExportSheet(vm: SheetViewModel) {
-    val state by vm.export.collectAsStateWithLifecycle()
-    if (state is ExportState.Idle) return
-    val colors = GridTheme.colors
-    val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val doneFile = (state as? ExportState.Done)?.file
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        val f = doneFile
-        if (uri != null && f != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)!!.use { out -> f.inputStream().use { it.copyTo(out) } }
-                }.isSuccess
-            }
-            Toast.makeText(context, if (ok) "Saved" else "Could not save", Toast.LENGTH_SHORT).show()
-        }
-    }
-    ModalBottomSheet(onDismissRequest = vm::dismissExport, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-            when (val s = state) {
-                is ExportState.Rendering -> {
-                    Text("Exporting PDF", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(16.dp))
-                    LinearProgressIndicator(
-                        progress = { (s.page - 1f) / s.total },
-                        Modifier.fillMaxWidth().height(2.dp),
-                        color = colors.accent, trackColor = colors.line,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Rendering page ${s.page} / ${s.total}", style = MonoLabel, color = colors.muted)
-                    Spacer(Modifier.height(16.dp))
-                }
-                is ExportState.Done -> {
-                    Text(s.file.name, style = MonoLabel)
-                    Text("${s.pages} ${if (s.pages == 1) "page" else "pages"} · A4", style = MonoLabel, color = colors.muted)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Print at 100% / Actual size — don’t ‘fit to page’.",
-                        color = colors.muted, style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Button(
-                        onClick = { share(context, s.file) },
-                        Modifier.fillMaxWidth().height(48.dp),
-                        shape = MaterialTheme.shapes.small,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
-                    ) { Text("Share", fontWeight = FontWeight.Medium) }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { saver.launch(s.file.name) },
-                        Modifier.fillMaxWidth().height(48.dp),
-                        shape = MaterialTheme.shapes.small,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
-                    ) { Text("Save to device", color = MaterialTheme.colorScheme.onSurface) }
-                }
-                is ExportState.Failed -> {
-                    Text("Export failed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(s.message, color = colors.muted)
-                    TextButton(onClick = vm::dismissExport) { Text("Close", color = colors.accent) }
-                }
-                ExportState.Idle -> {}
-            }
-        }
-    }
-}
-
-private fun share(context: android.content.Context, file: File) {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "application/pdf"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(send, "Share PDF"))
-}
-
-@Composable
-private fun ToolButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled) {
-        Text(label.uppercase(), style = MonoLabel, color = if (enabled) MaterialTheme.colorScheme.onBackground else GridTheme.colors.muted.copy(alpha = 0.5f))
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StyleSheet(style: CardStyle, onChange: (CardStyle) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
-        ) {
-            Text("Sheet style", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Text("Applies to every card without its own override", style = MonoLabel, color = GridTheme.colors.muted)
-            StyleControls(style, onChange)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FilterSheet(vm: SheetViewModel, filter: FilterSettings, sampleUri: String?, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text("Sheet filter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Text("Applies to every card without its own filter", style = MonoLabel, color = GridTheme.colors.muted)
-            FilterControls(filter, sampleUri, vm.photos, vm::setFilter)
-        }
+        Icon(icon, null)
+        Text(label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1)
     }
 }

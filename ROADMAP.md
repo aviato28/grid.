@@ -23,7 +23,7 @@ Turn phone photos into printable instant-film style cards, laid out on an A4 she
 
 | Token | Light · Stationery | Dark · Darkroom |
 |---|---|---|
-| background | `#F4F1EA` (faint 8dp grid) | `#161514` |
+| background | `#F4F1EA` | `#161514` |
 | surface | `#FFFFFF` | `#22201E` |
 | onBackground | `#141414` | `#EDE8E0` |
 | muted | `#6D685D` | `#8D867B` |
@@ -41,10 +41,11 @@ Turn phone photos into printable instant-film style cards, laid out on an A4 she
 - **v0.1.0** — scaffold, themes, CI releases, in-app updater
 - **v0.2.0** — photo picker, Mini cards, pan/zoom, captions, A4 preview, PDF export (share/save), app icon
 - **v0.3.0** — caption studio (8 fonts, colours, frames, date/location, footer layouts, film stamp, sheet-wide Style + per-card override); 15 card shapes (instant, prints, film strip, stamp, ticket, postcard, bookmark, trading card, slide mount, contact sheet); mixed sheets with straight-cut packing; 11 film filters with adjustments, sheet-wide or per card, baked into the PDF; drafts that auto-save with their own photo copies; drag to reorder; "Auto" frame/font defaults; R8 shrinking (APK ~21 MB → see CHANGELOG); fixes (caption glyph overlap, dark-mode top bar, back saves edits, pinch anchor)
+- **v0.4.0 "Simplify"** — one scope rule (page or selection); Looks (8 built-in plus your own) with every control under Fine-tune; caption typed on the card, pinch to crop, swipe between cards; drag to reorder on the page; select, duplicate, remove; undo/redo everywhere; captions kept across shape changes; copies and free spots; 5 shapes up front; share one card as an image; Print screen; Home as a desk; photos "develop" when added
 
 ## Next build
 
-Nothing queued. Add the next batch here.
+_(empty)_
 
 ## Later (ideas, unprioritised)
 - Paper sizes: Letter, A3, 4×6 (A4 only for now)

@@ -74,7 +74,7 @@ fun layoutFooter(footer: RectMm, style: CardStyle, content: FooterContent, m: Te
     data class Line(val text: String, val role: TextRole, val size: Float)
 
     val lines: List<Line> = when (style.layout) {
-        FooterLayout.CaptionOnly, FooterLayout.FilmStamp ->
+        null, FooterLayout.CaptionOnly, FooterLayout.FilmStamp ->
             listOf(Line(caption, TextRole.Primary, primary))
         FooterLayout.CaptionAndDate ->
             listOf(Line(caption, TextRole.Primary, primary), Line(date, TextRole.Secondary, secondary))

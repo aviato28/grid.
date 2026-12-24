@@ -21,6 +21,7 @@ import com.nbansal.grid.layout.SheetPage
 import com.nbansal.grid.sheet.CaptionFont
 import com.nbansal.grid.sheet.CardStyle
 import com.nbansal.grid.sheet.FILM_STAMP_ARGB
+import com.nbansal.grid.sheet.FooterContent
 import com.nbansal.grid.sheet.FooterLayout
 import com.nbansal.grid.sheet.Card
 import com.nbansal.grid.sheet.Slot
@@ -153,7 +154,8 @@ class SheetRenderer(private val typefaceFor: (CaptionFont) -> Typeface) {
     ) {
         val t = card.template
         val rs = card.resolveStyle(sheetStyle)
-        val style = rs.style
+        val (footerLayout, content) = card.shown(rs.style)
+        val style = rs.style.copy(layout = footerLayout)
         val dark = t.decoration == Decoration.FilmStrip || t.decoration == Decoration.ContactSheet
         val frame = if (dark) INK else rs.frameArgb
         val w = t.cardWidthMm
@@ -171,7 +173,7 @@ class SheetRenderer(private val typefaceFor: (CaptionFont) -> Typeface) {
         val tf = typefaceFor(rs.font)
         val mono = typefaceFor(CaptionFont.Mono)
         val textColor = if (dark) Color.WHITE else effectiveTextColor(style, frame)
-        val ctx = Ctx(card, t, style, frame, textColor, tf, mono, ordinal)
+        val ctx = Ctx(card, content, t, style, frame, textColor, tf, mono, ordinal)
 
         if (t.decoration == Decoration.TradingCard) {
             fillColor(Color.WHITE)
@@ -194,12 +196,12 @@ class SheetRenderer(private val typefaceFor: (CaptionFont) -> Typeface) {
     }
 
     private class Ctx(
-        val card: Card, val t: CardTemplate, val style: CardStyle, val frame: Int, val text: Int,
+        val card: Card, val content: FooterContent, val t: CardTemplate, val style: CardStyle, val frame: Int, val text: Int,
         val tf: Typeface, val mono: Typeface, val ordinal: Int,
     )
 
     private fun decoratePlain(canvas: Canvas, c: Ctx) {
-        val content = c.card.content
+        val content = c.content
         if (c.style.layout == FooterLayout.FilmStamp && content.date != null) {
             drawRun(canvas, filmStampRun(c.t.window, content.date, measurer(c.mono)), c.mono, FILM_STAMP_ARGB)
         }
@@ -279,11 +281,11 @@ class SheetRenderer(private val typefaceFor: (CaptionFont) -> Typeface) {
         }
         val sec = secondaryColor(c.text)
         val mm = measurer(c.mono)
-        c.card.date?.let {
+        c.content.date?.let {
             val (txt, size, _) = fitText("DATE " + c.style.dateFormat.format(it).uppercase(), 2.4f, 32f, mm)
             drawText(canvas, txt, 56f, 36f, size, c.mono, sec)
         }
-        val loc = c.card.location.trim()
+        val loc = c.content.location.trim()
         if (loc.isNotEmpty()) {
             val (txt, size, _) = fitText("LOC " + loc.uppercase(), 2.4f, 32f, mm)
             drawText(canvas, txt, 56f, 41f, size, c.mono, sec)

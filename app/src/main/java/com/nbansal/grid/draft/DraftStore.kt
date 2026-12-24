@@ -30,7 +30,7 @@ class DraftStore(val root: File) {
     fun load(id: String): Draft? = runCatching {
         val f = file(id)
         if (!f.exists()) return null
-        json.decodeFromString(Draft.serializer(), f.readText()).mapUris {
+        json.decodeFromString(Draft.serializer(), f.readText()).migrated().mapUris {
             if (it.startsWith("photos/")) fileUri(File(dir(id), it)) else it
         }
     }.getOrNull()

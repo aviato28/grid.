@@ -3,7 +3,7 @@ package com.nbansal.grid.render
 import android.graphics.pdf.PdfDocument
 import com.nbansal.grid.filter.FilterSettings
 import com.nbansal.grid.layout.Paper
-import com.nbansal.grid.layout.packSheet
+import com.nbansal.grid.sheet.packCards
 import com.nbansal.grid.sheet.CardStyle
 import com.nbansal.grid.sheet.Card
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +27,6 @@ class PdfExporter(
         cards: List<Card>,
         sheetStyle: CardStyle,
         sheetFilter: FilterSettings = FilterSettings(),
-        groupByShape: Boolean = true,
         paper: Paper = Paper.A4,
         onProgress: (page: Int, total: Int) -> Unit,
     ): Result = withContext(Dispatchers.IO) {
@@ -35,7 +34,7 @@ class PdfExporter(
         exportDir.listFiles()?.forEach { it.delete() }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         val file = File(exportDir, "Grid-$stamp.pdf")
-        val pages = packSheet(cards.map { it.template }, groupByShape)
+        val pages = packCards(cards)
         val pt = 72f / 25.4f
         val doc = PdfDocument()
         try {
@@ -47,7 +46,7 @@ class PdfExporter(
                 for (item in page.items) {
                     val card = cards[item.index]
                     card.slots.forEachIndexed { k, slot ->
-                        if (slot.uri == null) return@forEachIndexed
+                        if (slot.uri == null || item.index to k in bitmaps) return@forEachIndexed // a copy on the same page
                         photos.forPrint(card, k, card.filterFor(sheetFilter))?.let { bitmaps[item.index to k] = it }
                     }
                 }
