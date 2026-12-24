@@ -49,7 +49,7 @@ class FilteredPhotos(private val loader: PhotoLoader) {
         val small = withContext(Dispatchers.Default) {
             Bitmap.createScaledBitmap(base, (base.width * s).toInt().coerceAtLeast(1), (base.height * s).toInt().coerceAtLeast(1), true)
         }
-        val out = if (settings.isIdentity) small else run(small, SAMPLE_WINDOW, settings, 1L).also { if (it !== small) small.recycle() }
+        val out = if (settings.isIdentity) small else run(small, SAMPLE_WINDOW, settings, 1L).also { if (small !== base) small.recycle() }
         cache.put(key, out)
         return out
     }

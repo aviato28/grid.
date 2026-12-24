@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,11 +22,11 @@ import com.nbansal.grid.ui.theme.GridTheme
 /** Shown while a sheet is being restored, so it never appears empty. */
 @Composable
 fun LoadingBox() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GridTheme.colors.accent) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 @Composable
-fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, maxLength: Int = 60, onConfirm: (String) -> Unit) {
     val colors = GridTheme.colors
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -33,11 +34,12 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm:
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                text, { text = it.replace("\n", "").take(60) }, singleLine = true,
+                text, { text = it.replace("\n", "").take(maxLength) }, singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(cursorColor = colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(text.trim()) }, enabled = text.isNotBlank()) { Text("Save", color = colors.accent) } },
+        confirmButton = { TextButton(onClick = { onConfirm(text.trim()) }, enabled = text.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = colors.muted) } },
     )
 }

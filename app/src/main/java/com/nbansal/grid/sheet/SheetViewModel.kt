@@ -150,6 +150,14 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
     fun applyLook(scope: Scope, look: Look) = edit { it.applyLook(scope, look) }
     fun matchingLook(scope: Scope): Look? = state().matchingLook(scope, _looks.value)
 
+    /** All: back to Classic. Cards: back to whatever the sheet wears. */
+    fun resetLook(scope: Scope) = edit { s ->
+        when (scope) {
+            Scope.All -> s.applyLook(scope, Looks.Classic)
+            is Scope.Cards -> s.copy(cards = s.cards.map { if (it.id in scope) it.copy(styleOverride = null, filterOverride = null) else it })
+        }
+    }
+
     /** Saves what [scope] wears now as a custom look; null when [name] is blank. */
     fun saveLook(name: String, scope: Scope = currentScope): Look? {
         val n = name.trim().take(MAX_LOOK_NAME).ifEmpty { return null }
@@ -466,17 +474,9 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
         stopSelecting()
     }
 
-    // Thumbnails of shapes for the Shape sheet, rendered by the real renderer.
-    private val thumbs = HashMap<String, Bitmap>()
+    private val cardThumbs = LruCache<String, Bitmap>(160)
 
-    suspend fun thumbnail(t: CardTemplate, maxPx: Int = 180): Bitmap = withContext(Dispatchers.Default) {
-        synchronized(thumbs) { thumbs[t.id] }?.let { return@withContext it }
-        val bmp = cardBitmap(Card(0, t.id, emptySlots(t), caption = if (t.fields.isEmpty()) "" else "Hello"), CardStyle(), emptyList(), maxPx)
-        synchronized(thumbs) { thumbs[t.id] = bmp }
-        bmp
-    }
-
-    private fun cardBitmap(card: Card, style: CardStyle, bitmaps: List<Bitmap?>, maxPx: Int): Bitmap {
+    private fun cardBitmap(card: Card, style: CardStyle, bitmaps: List<Bitmap?>, maxPx: Float): Bitmap {
         val t = card.template
         val ppm = maxPx / maxOf(t.cardWidthMm, t.cardHeightMm)
         val bmp = Bitmap.createBitmap(
@@ -489,14 +489,41 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
         return bmp
     }
 
-    private val cardThumbs = LruCache<String, Bitmap>(160)
 
-    /** Thumbnail of one card for the Reorder grid, cached by content. */
+    /**
+     * The card the look thumbnails show: the first photo of the sheet with its caption, on a Mini. Equal for
+     * equal content, so it can key a recomposition.
+     */
+    fun lookSample(cards: List<Card>): Card {
+        val c = cards.firstOrNull { it.filledSlots.isNotEmpty() }
+        return Card(
+            id = 0, slots = listOf(c?.filledSlots?.first() ?: Slot()),
+            caption = c?.caption?.take(CardTemplate.Mini.captionMax)?.ifBlank { null } ?: "hello",
+            date = c?.date ?: LocalDate.now(), location = c?.location.orEmpty(),
+            showDate = c?.showDate == true, showPlace = c?.showPlace == true,
+        )
+    }
+
+    /** [sample] wearing [look], [widthPx] wide and 54:78, trimmed a little above and below the Mini card. */
+    suspend fun lookThumbnail(sample: Card, look: Look, widthPx: Int): Bitmap {
+        val key = "L|${sample.hashCode()}|${look.style.hashCode()}|${look.filter.hashCode()}|$widthPx"
+        cardThumbs.get(key)?.let { return it }
+        val photo = sample.slots[0].uri?.let { photos.sample(it, look.filter, widthPx * 2) }
+        return withContext(Dispatchers.Default) {
+            val t = sample.template
+            val full = cardBitmap(sample, look.style, listOf(photo), widthPx * t.cardHeightMm / t.cardWidthMm)
+            val ppm = full.height / t.cardHeightMm
+            val h = (full.width * 78 / 54).coerceAtMost(full.height)
+            Bitmap.createBitmap(full, 0, (3 * ppm).toInt().coerceAtMost(full.height - h), full.width, h)
+        }.also { cardThumbs.put(key, it) }
+    }
+
+    /** Thumbnail of one card as it prints, cached by content. */
     suspend fun cardThumbnail(card: Card, sheetStyle: CardStyle, sheetFilter: FilterSettings, maxPx: Int = 260): Bitmap {
         val key = "${card.hashCode()}|${sheetStyle.hashCode()}|${sheetFilter.hashCode()}|$maxPx"
         cardThumbs.get(key)?.let { return it }
         val bitmaps = card.slots.indices.map { photos.preview(card, it, card.filterFor(sheetFilter)) }
-        return withContext(Dispatchers.Default) { cardBitmap(card, sheetStyle, bitmaps, maxPx) }.also { cardThumbs.put(key, it) }
+        return withContext(Dispatchers.Default) { cardBitmap(card, sheetStyle, bitmaps, maxPx.toFloat()) }.also { cardThumbs.put(key, it) }
     }
 
     /** Renders one page into a bitmap at [pxPerMm] using the same renderer as the PDF. */

@@ -60,7 +60,6 @@ import kotlinx.coroutines.launch
 import com.nbansal.grid.BuildConfig
 import com.nbansal.grid.ui.theme.GridTheme
 import com.nbansal.grid.ui.theme.MonoLabel
-import com.nbansal.grid.ui.theme.SpaceGrotesk
 
 @Composable
 fun HomeScreen(vm: SheetViewModel, checking: Boolean, onNewSheet: () -> Unit, onOpenDraft: (String) -> Unit, onCheckForUpdates: () -> Unit) {
@@ -81,7 +80,7 @@ fun HomeScreen(vm: SheetViewModel, checking: Boolean, onNewSheet: () -> Unit, on
                 append("Grid")
                 withStyle(SpanStyle(color = colors.accent)) { append(".") }
             },
-            fontFamily = SpaceGrotesk,
+            fontFamily = MaterialTheme.typography.displaySmall.fontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 34.sp,
         )
@@ -92,7 +91,7 @@ fun HomeScreen(vm: SheetViewModel, checking: Boolean, onNewSheet: () -> Unit, on
             shape = MaterialTheme.shapes.small,
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.accent,
-                contentColor = androidx.compose.ui.graphics.Color.White,
+                contentColor = colors.onAccent,
             ),
         ) { Text("New sheet", fontWeight = FontWeight.Medium) }
 
@@ -120,7 +119,7 @@ fun HomeScreen(vm: SheetViewModel, checking: Boolean, onNewSheet: () -> Unit, on
         ) {
             Text("v${BuildConfig.VERSION_NAME}", style = MonoLabel, color = colors.muted)
             TextButton(onClick = onCheckForUpdates, enabled = !checking) {
-                Text(if (checking) "Checking…" else "Check for updates", color = colors.accent)
+                Text(if (checking) "Checking…" else "Check for updates")
             }
         }
     }
@@ -132,7 +131,7 @@ fun HomeScreen(vm: SheetViewModel, checking: Boolean, onNewSheet: () -> Unit, on
             onDismissRequest = { deleting = null },
             title = { Text("Delete “${d.name}”?") },
             text = { Text("This removes the sheet and its saved photos. It can’t be undone.") },
-            confirmButton = { TextButton(onClick = { scope.launch { vm.deleteDraft(d.id) }; deleting = null }) { Text("Delete", color = colors.accent) } },
+            confirmButton = { TextButton(onClick = { scope.launch { vm.deleteDraft(d.id) }; deleting = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel", color = colors.muted) } },
         )
     }

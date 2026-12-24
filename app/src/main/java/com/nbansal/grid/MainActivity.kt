@@ -13,9 +13,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import com.nbansal.grid.ui.ReorderScreen
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -55,7 +56,9 @@ class MainActivity : ComponentActivity() {
                 }
                 Scaffold(
                     containerColor = Color.Transparent,
-                    snackbarHost = { SnackbarHost(snackbar) },
+                    // Each screen handles its own insets.
+                    contentWindowInsets = WindowInsets(0),
+                    snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
                 ) {
                     val nav = rememberNavController()
                     NavHost(nav, startDestination = "home", modifier = Modifier.padding(it)) {
@@ -78,10 +81,9 @@ class MainActivity : ComponentActivity() {
                                 vm = sheetVm,
                                 onBack = { nav.popBackStack() },
                                 onEdit = { nav.navigate("edit/$it") },
-                                onReorder = { nav.navigate("reorder") },
+                                onPrint = sheetVm::startExport,
                             )
                         }
-                        composable("reorder") { ReorderScreen(sheetVm) { nav.popBackStack() } }
                         composable("edit/{index}", arguments = listOf(navArgument("index") { type = NavType.IntType })) {
                             EditCardScreen(sheetVm, it.arguments?.getInt("index") ?: 0) { nav.popBackStack() }
                         }

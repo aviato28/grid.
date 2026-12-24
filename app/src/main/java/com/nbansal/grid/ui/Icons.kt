@@ -1,0 +1,34 @@
+package com.nbansal.grid.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+/** The app's thin-line icons: stroke 1.8 on a 24 viewport, tinted by the caller. */
+object GridIcons {
+    private fun icon(name: String, path: String, mirror: Boolean = false): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror)
+            .addPath(
+                pathData = PathParser().parsePathString(path).toNodes(),
+                stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+            .build()
+
+    val Back = icon("Back", "M15 5 L8 12 L15 19", mirror = true)
+    val Close = icon("Close", "M6 6 L18 18 M18 6 L6 18")
+    val Undo = icon("Undo", "M9 5 L4 10 L9 15 M4 10 H14.5 a5 5 0 0 1 0 10 H11", mirror = true)
+    val Redo = icon("Redo", "M15 5 L20 10 L15 15 M20 10 H9.5 a5 5 0 0 0 0 10 H13", mirror = true)
+    val Add = icon("Add", "M12 5 V19 M5 12 H19")
+    val Minus = icon("Minus", "M5 12 H19")
+    val Shape = icon("Shape", "M4 4 H11 V15 H4 Z M14 9 H20 V20 H14 Z")
+    val Tune = icon("Tune", "M4 7 H13 M17 7 H20 M15 5 V9 M4 17 H7 M11 17 H20 M9 15 V19")
+    val Copies = icon("Copies", "M9 9 H20 V20 H9 Z M15 9 V4 H4 V15 H9")
+    val Duplicate = icon("Duplicate", "M9 9 H20 V20 H9 Z M15 9 V4 H4 V15 H9 M14.5 12 V17 M12 14.5 H17")
+    val Remove = icon("Remove", "M5 7 H19 M10 7 V4.5 H14 V7 M7 7 L8 20 H16 L17 7 M10.5 11 V16 M13.5 11 V16")
+    val Check = icon("Check", "M5 12.5 L10 17.5 L19 7")
+}

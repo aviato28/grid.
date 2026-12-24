@@ -54,6 +54,8 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Screenshots from the screen tests keep elevation shadows.
+        unitTests.all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
     }
     kotlin {
         compilerOptions {
@@ -77,6 +79,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
+    // Screen tests live in src/testDebug: the activity they run in is only in the debug manifest.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
 }
