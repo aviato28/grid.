@@ -27,6 +27,7 @@ import androidx.navigation.navArgument
 import com.nbansal.grid.sheet.SheetViewModel
 import com.nbansal.grid.ui.EditCardScreen
 import com.nbansal.grid.ui.HomeScreen
+import com.nbansal.grid.ui.PrintScreen
 import com.nbansal.grid.ui.SheetScreen
 import com.nbansal.grid.ui.rememberPhotoPicker
 import com.nbansal.grid.ui.theme.GridTheme
@@ -81,9 +82,10 @@ class MainActivity : ComponentActivity() {
                                 vm = sheetVm,
                                 onBack = { nav.popBackStack() },
                                 onEdit = { nav.navigate("edit/$it") },
-                                onPrint = sheetVm::startExport,
+                                onPrint = { nav.navigate("print") { launchSingleTop = true } },
                             )
                         }
+                        composable("print") { PrintScreen(sheetVm, onBack = { nav.popBackStack() }) }
                         composable("edit/{index}", arguments = listOf(navArgument("index") { type = NavType.IntType })) {
                             EditCardScreen(sheetVm, it.arguments?.getInt("index") ?: 0) { nav.popBackStack() }
                         }

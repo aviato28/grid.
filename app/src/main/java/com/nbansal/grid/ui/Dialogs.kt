@@ -2,6 +2,9 @@ package com.nbansal.grid.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
@@ -31,6 +34,9 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, maxLength:
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Sized here: with the platform's default width a dialog holding a text field never goes idle in screen tests.
+        modifier = Modifier.padding(horizontal = 32.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(title) },
         text = {
             OutlinedTextField(

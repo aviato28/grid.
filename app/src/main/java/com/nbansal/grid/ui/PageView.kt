@@ -139,6 +139,9 @@ fun PagesView(
     }
     val dropNow by rememberUpdatedState({ h: Held -> dropFor(h, barPx) })
 
+    val rendered = remember { mutableStateMapOf<Int, SheetPage>() }
+    val developing = rememberDeveloping(vm, pages, cards, pager.currentPage, rendered[pager.currentPage])
+
     Box(
         modifier
             .onGloballyPositioned { origin = it.positionInRoot() }
@@ -200,10 +203,10 @@ fun PagesView(
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = held == null, key = { it }) { i ->
             Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 val page = pages.getOrNull(i) ?: return@Box
-                DisposableEffect(i) { onDispose { places.remove(i); images.remove(i) } }
+                DisposableEffect(i) { onDispose { places.remove(i); images.remove(i); rendered.remove(i) } }
                 PagePreview(
                     vm, page, cards, sheetStyle, sheetFilter, selection, lifted = held?.card,
-                    onImage = { images[i] = it }, onPlaced = { places[i] = it },
+                    onImage = { images[i] = it; rendered[i] = page }, developing = developing, onPlaced = { places[i] = it },
                     onTap = onTap, onLongPress = onLongPress, onFreeSpot = onFreeSpot,
                 )
             }
@@ -248,7 +251,7 @@ private fun LiftedCard(h: Held, mmWide: Float) {
 @Composable
 private fun PagePreview(
     vm: SheetViewModel, page: SheetPage, cards: List<Card>, sheetStyle: CardStyle, sheetFilter: FilterSettings, selection: Set<Long>,
-    lifted: Int?, onImage: (ImageBitmap) -> Unit, onPlaced: (Rect) -> Unit,
+    lifted: Int?, developing: Developing, onImage: (ImageBitmap) -> Unit, onPlaced: (Rect) -> Unit,
     onTap: (Int) -> Unit, onLongPress: (Int) -> Unit, onFreeSpot: () -> Unit,
 ) {
     // Only this page's cards matter: changes elsewhere do not trigger a re-render.
@@ -271,7 +274,10 @@ private fun PagePreview(
             .onSizeChanged { size = it }
             .onGloballyPositioned { onPlaced(Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat()))) },
     ) {
-        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        image?.let {
+            Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            DevelopOverlay(developing, page, cards, it, vm.paper.widthMm)
+        }
         Marks(vm.paper.widthMm, page, cards, selection, lifted)
         // Touch is handled by PagesView; these describe the cards to accessibility services (and tests).
         val s = size.width / vm.paper.widthMm

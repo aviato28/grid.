@@ -29,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
@@ -53,6 +55,7 @@ sealed interface ExportState {
 }
 
 private const val DRAFT_KEY = "draftId"
+private const val MESSAGE_KEY = "printMessage"
 
 class SheetViewModel(app: Application, private val saved: SavedStateHandle = SavedStateHandle()) : AndroidViewModel(app) {
     val paper = Paper.A4
@@ -128,8 +131,17 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
     private fun editCards(coalesceKey: String? = null, change: (List<Card>) -> List<Card>) =
         edit(coalesceKey) { it.copy(cards = change(it.cards)) }
 
-    fun undo() { history.undo(state())?.let(::show); syncHistory() }
+    fun undo() { _fresh.value = emptySet(); history.undo(state())?.let(::show); syncHistory() }
     fun redo() { history.redo(state())?.let(::show); syncHistory() }
+
+    // ---- Developing ---------------------------------------------------------------------------------------
+
+    private val _fresh = MutableStateFlow<Set<Long>>(emptySet())
+    /** Newly added cards the page has not yet shown "developing". */
+    val fresh: StateFlow<Set<Long>> = _fresh.asStateFlow()
+
+    /** The page is about to develop [ids]: each card does so only once. */
+    fun takeFresh(ids: Set<Long>) = _fresh.update { it - ids }
 
     // ---- Style, filter and looks ----------------------------------------------------------------------------
 
@@ -176,6 +188,10 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
     private val _name = MutableStateFlow("")
     val name: StateFlow<String> = _name.asStateFlow()
     fun setName(n: String) { _name.value = n.trim().ifEmpty { _name.value }.take(60) }
+
+    /** The message for the print shop once the user has edited it; null while it follows the page count. */
+    val printMessage: StateFlow<String?> = saved.getStateFlow(MESSAGE_KEY, null)
+    fun setPrintMessage(text: String) { saved[MESSAGE_KEY] = text }
 
     // ---- Drafts -----------------------------------------------------------------------------------------
 
@@ -241,6 +257,8 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
 
     private fun resetTo(d: Draft?) {
         generation++
+        _fresh.value = emptySet()
+        if (d == null || d.id != saved.get<String>(DRAFT_KEY)) saved[MESSAGE_KEY] = null
         draftId = null
         history.clear()
         syncHistory()
@@ -262,6 +280,7 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
         setOpen(UUID.randomUUID().toString())
         val w = build(uris.take(MAX_PHOTOS), CardTemplate.Mini, MAX_PHOTOS)
         _cards.value = w
+        _fresh.value = w.mapTo(HashSet()) { it.id }
         flush() // on disk at once, so it can be reopened if the process dies
         importPhotos(w)
     }
@@ -299,12 +318,12 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
         refreshDrafts()
     }
 
-    /** Page-1 thumbnail of a stored draft, cached per revision. */
-    suspend fun draftThumbnail(d: Draft): Bitmap? {
-        val key = "${d.id}:${d.updatedAt}"
+    /** Page-1 thumbnail of a stored draft, cached per revision and size. */
+    suspend fun draftThumbnail(d: Draft, pxPerMm: Float = 2.4f): Bitmap? {
+        val key = "${d.id}:${d.updatedAt}:$pxPerMm"
         draftThumbs.get(key)?.let { return it }
         val page = packCards(d.cards).firstOrNull() ?: return null
-        return renderPreview(page, d.cards, d.sheetStyle, d.sheetFilter, 1.4f).also { draftThumbs.put(key, it) }
+        return renderPreview(page, d.cards, d.sheetStyle, d.sheetFilter, pxPerMm).also { draftThumbs.put(key, it) }
     }
 
     /** Copies [uri] to [dest] and reads its EXIF. Replaceable in tests. */
@@ -367,6 +386,7 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
         val t = commonTemplate(cards) ?: CardTemplate.Mini
         val room = minOf(MAX_PHOTOS - cards.size, MAX_PRINTED - expandCopies(cards).size).coerceAtLeast(0)
         val w = build(uris, t, room)
+        _fresh.update { ids -> ids + w.map { it.id } }
         editCards { it + w }
         importPhotos(w)
     }
@@ -554,17 +574,28 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
         return exportCardJpeg(renderer, exportDir, card, _style.value, ordinal) { slot, pxPerMm -> photos.forPrint(card, slot, filter, pxPerMm) }
     }
 
+    /** Writes the PDF. Replaceable in tests. */
+    internal var exporter: suspend (SheetState, File, (Int, Int) -> Unit) -> PdfExporter.Result = { sheet, dir, onProgress ->
+        PdfExporter(renderer, photos, dir).export(sheet.cards, sheet.style, sheet.filter, paper, onProgress)
+    }
+    private var exportedSheet: SheetState? = null
+
+    /** Makes the PDF of the sheet as it is now; does nothing while that very PDF is being made or is ready. */
     fun startExport() {
-        val snapshot = _cards.value
-        if (snapshot.isEmpty() || exportJob?.isActive == true) return
-        val pages = packCards(snapshot).size
-        _export.value = ExportState.Rendering(1, pages)
+        val sheet = state()
+        if (sheet.cards.isEmpty()) return
+        val previous = exportJob
+        val ready = (_export.value as? ExportState.Done)?.file?.exists() == true
+        if (sheet == exportedSheet && (previous?.isActive == true || ready)) return
+        previous?.cancel()
+        exportedSheet = sheet
+        _export.value = ExportState.Rendering(1, packCards(sheet.cards).size)
         val dir = exportDir
         exportJob = viewModelScope.launch {
+            previous?.join() // a cancelled export still tidies up its file
             try {
-                val r = PdfExporter(renderer, photos, dir).export(snapshot, _style.value, _filter.value, paper) { p, t ->
-                    _export.value = ExportState.Rendering(p, t)
-                }
+                val r = exporter(sheet, dir) { p, t -> if (isActive) _export.value = ExportState.Rendering(p, t) }
+                ensureActive()
                 _export.value = ExportState.Done(r.file, r.pages)
             } catch (e: CancellationException) {
                 throw e

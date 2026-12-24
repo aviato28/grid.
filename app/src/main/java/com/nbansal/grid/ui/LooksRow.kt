@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
@@ -59,6 +61,7 @@ fun LooksRow(vm: SheetViewModel, scope: Scope, modifier: Modifier = Modifier, en
     val filter by vm.filter.collectAsStateWithLifecycle()
     val looks by vm.looks.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<Look?>(null) }
+    val haptic = LocalHapticFeedback.current
     val sample = vm.lookSample(cards)
     val match = SheetState(cards, style, filter).matchingLook(scope, looks)?.id
     LazyRow(
@@ -69,7 +72,10 @@ fun LooksRow(vm: SheetViewModel, scope: Scope, modifier: Modifier = Modifier, en
         items(looks, key = { it.id }) { look ->
             LookThumb(
                 vm, sample, look, selected = enabled && look.id == match, enabled = enabled,
-                onClick = { vm.applyLook(scope, look) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    vm.applyLook(scope, look)
+                },
                 onLongClick = if (look.custom) ({ deleting = look }) else null,
             )
         }

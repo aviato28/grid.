@@ -10,11 +10,11 @@ import androidx.compose.ui.unit.dp
 
 /** The app's thin-line icons: stroke 1.8 on a 24 viewport, tinted by the caller. */
 object GridIcons {
-    private fun icon(name: String, path: String, mirror: Boolean = false): ImageVector =
+    private fun icon(name: String, path: String, mirror: Boolean = false, width: Float = 1.8f): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror)
             .addPath(
                 pathData = PathParser().parsePathString(path).toNodes(),
-                stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+                stroke = SolidColor(Color.Black), strokeLineWidth = width,
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
             )
             .build()
@@ -31,4 +31,7 @@ object GridIcons {
     val Duplicate = icon("Duplicate", "M9 9 H20 V20 H9 Z M15 9 V4 H4 V15 H9 M14.5 12 V17 M12 14.5 H17")
     val Remove = icon("Remove", "M5 7 H19 M10 7 V4.5 H14 V7 M7 7 L8 20 H16 L17 7 M10.5 11 V16 M13.5 11 V16")
     val Check = icon("Check", "M5 12.5 L10 17.5 L19 7")
+    val More = icon("More", "M12 5.5 v0.01 M12 12 v0.01 M12 18.5 v0.01", width = 3f)
+    val Share = icon("Share", "M12 15 V4 M8 8 L12 4 L16 8 M7 11 H5 V20 H19 V11 H17")
+    val Download = icon("Download", "M12 4 V15 M8 11 L12 15 L16 11 M5 20 H19")
 }

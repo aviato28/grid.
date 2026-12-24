@@ -7,7 +7,9 @@ import com.nbansal.grid.sheet.FooterLayout
 import com.nbansal.grid.layout.CardTemplate
 import com.nbansal.grid.sheet.Slot
 import kotlinx.serialization.Serializable
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -68,5 +70,21 @@ fun timeAgo(nowMs: Long, thenMs: Long): String {
         m < 60 * 24 -> "${m / 60}h ago"
         m < 60 * 24 * 30 -> "${m / (60 * 24)}d ago"
         else -> "${m / (60 * 24 * 30)}mo ago"
+    }
+}
+
+/** "today", "yesterday", "3 days ago", "last week": by calendar day in [zone]. */
+fun dayAgo(nowMs: Long, thenMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
+    val d = (day(nowMs) - day(thenMs)).coerceAtLeast(0)
+    return when {
+        d == 0L -> "today"
+        d == 1L -> "yesterday"
+        d < 7 -> "$d days ago"
+        d < 14 -> "last week"
+        d < 31 -> "${d / 7} weeks ago"
+        d < 61 -> "last month"
+        d < 365 -> "${d / 30} months ago"
+        else -> "over a year ago"
     }
 }

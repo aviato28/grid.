@@ -178,7 +178,6 @@ fun SheetScreen(vm: SheetViewModel, onBack: () -> Unit, onEdit: (Int) -> Unit, o
         }
     }
     if (renaming) NameDialog("Rename sheet", name, { renaming = false }) { vm.setName(it); renaming = false }
-    ExportSheet(vm)
 }
 
 @Composable
