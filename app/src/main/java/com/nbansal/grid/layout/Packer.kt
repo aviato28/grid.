@@ -19,6 +19,8 @@ data class SheetPage(
     /** Bounding box of all placed cards. */
     val bounds: RectMm,
     val marks: List<CropMark>,
+    /** Empty places on this page, to draw as an overlay; never printed. */
+    val free: List<RectMm> = emptyList(),
 )
 
 const val CROP_MARK_LENGTH_MM = 4f
@@ -40,20 +42,17 @@ fun chooseRotation(t: CardTemplate, area: RectMm = PRINT_AREA): Boolean {
 /**
  * Shelf packer. [templates] is one entry per card in sheet order; the result refers to cards by that index.
  * With [groupByShape] cards are stably grouped by template (order of first appearance).
+ * The last [ghosts] entries only reserve space: they are reported in [SheetPage.free] instead of being placed.
  */
 fun packSheet(
     templates: List<CardTemplate>,
     groupByShape: Boolean = true,
     area: RectMm = PRINT_AREA,
+    ghosts: Int = 0,
 ): List<SheetPage> {
     if (templates.isEmpty()) return emptyList()
-    val order = templates.indices.toList().let { idx ->
-        if (!groupByShape) idx else {
-            val firstSeen = LinkedHashMap<String, Int>()
-            templates.forEach { firstSeen.getOrPut(it.id) { firstSeen.size } }
-            idx.sortedBy { firstSeen.getValue(templates[it].id) } // sortedBy is stable
-        }
-    }
+    val order = if (groupByShape) groupedOrder(templates) else templates.indices.toList()
+    val real = templates.size - ghosts
     val rotation = HashMap<String, Boolean>()
     class Item(val index: Int, val w: Float, val h: Float, val rotated: Boolean)
     val items = order.map { i ->
@@ -96,28 +95,44 @@ fun packSheet(
         val blockH = shelves.sumOf { s -> s.maxOf { it.h }.toDouble() }.toFloat()
         var y = area.top + (area.height - blockH) / 2
         val placed = mutableListOf<PlacedCard>()
+        val free = mutableListOf<RectMm>()
         val shelfRects = mutableListOf<List<RectMm>>()
         val ys = mutableListOf(y)
         for (s in shelves) {
             val w = s.sumOf { it.w.toDouble() }.toFloat()
             val h = s.maxOf { it.h }
             var x = area.left + (area.width - w) / 2
-            val rects = s.map {
+            val rects = s.mapNotNull {
                 val r = RectMm(x, y, x + it.w, y + it.h)
-                placed += PlacedCard(it.index, r, it.rotated)
                 x += it.w
-                r
+                if (it.index >= real) {
+                    free += r
+                    null
+                } else {
+                    placed += PlacedCard(it.index, r, it.rotated)
+                    r
+                }
             }
-            shelfRects += rects
             y += h
-            ys += y
+            if (rects.isNotEmpty()) {
+                shelfRects += rects
+                ys[ys.lastIndex] = rects.first().top
+                ys += if (rects.size == s.size) y else rects.maxOf { it.bottom }
+            }
         }
         val bounds = RectMm(
             placed.minOf { it.rect.left }, placed.minOf { it.rect.top },
             placed.maxOf { it.rect.right }, placed.maxOf { it.rect.bottom },
         )
-        PageBuild(placed, bounds, shelfRects, ys).toPage()
+        PageBuild(placed, bounds, shelfRects, ys).toPage().copy(free = free)
     }
+}
+
+/** Indices of [templates] stably grouped by shape, shapes in order of first appearance. */
+fun groupedOrder(templates: List<CardTemplate>): List<Int> {
+    val firstSeen = LinkedHashMap<String, Int>()
+    templates.forEach { firstSeen.getOrPut(it.id) { firstSeen.size } }
+    return templates.indices.sortedBy { firstSeen.getValue(templates[it].id) } // sortedBy is stable
 }
 
 private class PageBuild(

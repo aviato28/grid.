@@ -12,15 +12,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.sp
 import com.nbansal.grid.layout.CardGroup
 import com.nbansal.grid.layout.CardTemplate
-import com.nbansal.grid.layout.packSheet
+import com.nbansal.grid.sheet.Scope
+import com.nbansal.grid.sheet.SheetState
+import com.nbansal.grid.sheet.expandCopies
+import com.nbansal.grid.sheet.packCards
 import com.nbansal.grid.sheet.Card
 import com.nbansal.grid.sheet.commonTemplate
 import androidx.compose.foundation.Image
@@ -98,7 +99,9 @@ fun SheetScreen(vm: SheetViewModel, onBack: () -> Unit, onEdit: (Int) -> Unit, o
     val colors = GridTheme.colors
     val cards by vm.cards.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
-    val group by vm.groupByShape.collectAsStateWithLifecycle()
+    val selecting by vm.selecting.collectAsStateWithLifecycle()
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val openId by vm.openId.collectAsStateWithLifecycle()
     val sheetStyle by vm.style.collectAsStateWithLifecycle()
     val sheetFilter by vm.filter.collectAsStateWithLifecycle()
     val name by vm.name.collectAsStateWithLifecycle()
@@ -106,17 +109,25 @@ fun SheetScreen(vm: SheetViewModel, onBack: () -> Unit, onEdit: (Int) -> Unit, o
     var renaming by remember { mutableStateOf(false) }
     var showStyle by remember { mutableStateOf(false) }
     var showShapes by remember { mutableStateOf(false) }
-    val templateIds = cards.map { it.templateId }
-    val pages = remember(templateIds, group) { packSheet(cards.map { it.template }, group) }
+    val shapes = cards.map { it.templateId to it.copies }
+    val pages = remember(shapes) { packCards(cards) }
+    val printed = remember(shapes) { expandCopies(cards).size }
+    val scope = Scope.of(selection)
+    val state = SheetState(cards, sheetStyle, sheetFilter)
     val pickMore = rememberPhotoPicker { vm.addPhotos(it) }
     val pagerState = rememberPagerState { pages.size }
-    val selecting = selection.isNotEmpty()
-    BackHandler(enabled = selecting) { vm.clearSelection() }
+    BackHandler(enabled = selecting) { vm.stopSelecting() }
+    // Restored after process death: wait for the draft, or leave if it is gone.
+    if (loading || openId == null) {
+        if (!loading) LaunchedEffect(Unit) { onBack() }
+        LoadingBox()
+        return
+    }
     val common = commonTemplate(cards)
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (selecting) vm.clearSelection() else onBack() }) {
+            IconButton(onClick = { if (selecting) vm.stopSelecting() else onBack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, if (selecting) "Clear selection" else "Back")
             }
             Column(Modifier.weight(1f)) {
@@ -127,13 +138,13 @@ fun SheetScreen(vm: SheetViewModel, onBack: () -> Unit, onEdit: (Int) -> Unit, o
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${cards.size} ${if (cards.size == 1) "card" else "cards"} · ${pages.size} ${if (pages.size == 1) "page" else "pages"}",
+                    "$printed ${if (printed == 1) "card" else "cards"} · ${pages.size} ${if (pages.size == 1) "page" else "pages"}",
                     style = MonoLabel, color = colors.muted,
                 )
             }
             if (selecting) {
                 TextButton(onClick = vm::selectAll) { Text("Select all", color = colors.accent) }
-                TextButton(onClick = vm::clearSelection) { Text("Clear", color = colors.muted) }
+                TextButton(onClick = vm::stopSelecting) { Text("Clear", color = colors.muted) }
             }
         }
         if (pages.isEmpty()) {
@@ -194,10 +205,10 @@ fun SheetScreen(vm: SheetViewModel, onBack: () -> Unit, onEdit: (Int) -> Unit, o
             ) { Text("Export PDF", fontWeight = FontWeight.Medium) }
         }
     }
-    if (showStyle) StyleSheet(sheetStyle, vm::setStyle) { showStyle = false }
-    if (showFilter) FilterSheet(vm, sheetFilter, cards.firstNotNullOfOrNull { c -> c.filledSlots.firstOrNull()?.uri }) { showFilter = false }
+    if (showStyle) StyleSheet(state.effectiveStyle(scope), scope, { vm.updateStyle(scope, transform = it) }) { showStyle = false }
+    if (showFilter) FilterSheet(vm, state.effectiveFilter(scope), scope, cards.firstNotNullOfOrNull { c -> c.filledSlots.firstOrNull()?.uri }) { showFilter = false }
     if (renaming) NameDialog("Rename sheet", name, { renaming = false }) { vm.setName(it); renaming = false }
-    if (showShapes) ShapeSheet(vm, cards, selection, group) { showShapes = false }
+    if (showShapes) ShapeSheet(vm, cards, selection) { showShapes = false }
     ExportSheet(vm)
 }
 
@@ -255,7 +266,7 @@ private fun PagePreview(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ShapeSheet(vm: SheetViewModel, cards: List<Card>, selection: Set<Long>, group: Boolean, onDismiss: () -> Unit) {
+private fun ShapeSheet(vm: SheetViewModel, cards: List<Card>, selection: Set<Long>, onDismiss: () -> Unit) {
     val colors = GridTheme.colors
     val targets = if (selection.isEmpty()) cards else cards.filter { it.id in selection }
     val current = commonTemplate(targets)
@@ -266,16 +277,9 @@ private fun ShapeSheet(vm: SheetViewModel, cards: List<Card>, selection: Set<Lon
         ) {
             Text("Shape", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Text(
-                if (selection.isEmpty()) "Applies to all ${cards.size} cards" else "Applies to ${selection.size} selected",
+                if (selection.isEmpty()) "Applies to all ${expandCopies(cards).size} cards" else "Applies to ${selection.size} selected",
                 style = MonoLabel, color = colors.muted,
             )
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("GROUP SAME SHAPES", style = MonoLabel, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = group, onCheckedChange = vm::setGroupByShape,
-                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = Color.White),
-                )
-            }
             for (g in CardGroup.entries) {
                 SectionLabel(g.label.uppercase())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -396,14 +400,14 @@ private fun ToolButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StyleSheet(style: CardStyle, onChange: (CardStyle) -> Unit, onDismiss: () -> Unit) {
+private fun StyleSheet(style: CardStyle, scope: Scope, onChange: ((CardStyle) -> CardStyle) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         ) {
-            Text("Sheet style", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Text("Applies to every card without its own override", style = MonoLabel, color = GridTheme.colors.muted)
+            Text(if (scope == Scope.All) "Sheet style" else "Style of selected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(if (scope == Scope.All) "Applies to every card" else "Applies to the selected cards", style = MonoLabel, color = GridTheme.colors.muted)
             StyleControls(style, onChange)
         }
     }
@@ -411,15 +415,15 @@ private fun StyleSheet(style: CardStyle, onChange: (CardStyle) -> Unit, onDismis
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FilterSheet(vm: SheetViewModel, filter: FilterSettings, sampleUri: String?, onDismiss: () -> Unit) {
+private fun FilterSheet(vm: SheetViewModel, filter: FilterSettings, scope: Scope, sampleUri: String?, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text("Sheet filter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Text("Applies to every card without its own filter", style = MonoLabel, color = GridTheme.colors.muted)
-            FilterControls(filter, sampleUri, vm.photos, vm::setFilter)
+            Text(if (scope == Scope.All) "Sheet filter" else "Filter of selected", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(if (scope == Scope.All) "Applies to every card" else "Applies to the selected cards", style = MonoLabel, color = GridTheme.colors.muted)
+            FilterControls(filter, sampleUri, vm.photos) { key, f -> vm.updateFilter(scope, key, f) }
         }
     }
 }

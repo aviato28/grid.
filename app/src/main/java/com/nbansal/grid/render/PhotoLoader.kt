@@ -23,9 +23,9 @@ class PhotoLoader(private val resolver: ContentResolver) {
     suspend fun preview(uri: String): Bitmap? =
         cache.get(uri) ?: decode(uri, PREVIEW_W, PREVIEW_H)?.also { cache.put(uri, it) }
 
-    /** ~300 DPI for a [wMm] x [hMm] window with 1.3x zoom headroom; not cached. */
-    suspend fun forPrint(uri: String, wMm: Float, hMm: Float): Bitmap? =
-        decode(uri, (wMm * PRINT_PX_PER_MM).roundToInt().coerceAtLeast(64), (hMm * PRINT_PX_PER_MM).roundToInt().coerceAtLeast(64))
+    /** ~300 DPI (by default) for a [wMm] x [hMm] window with 1.3x zoom headroom; not cached. */
+    suspend fun forPrint(uri: String, wMm: Float, hMm: Float, pxPerMm: Float = PRINT_PX_PER_MM): Bitmap? =
+        decode(uri, (wMm * pxPerMm).roundToInt().coerceAtLeast(64), (hMm * pxPerMm).roundToInt().coerceAtLeast(64))
 
     private suspend fun decode(uriString: String, targetW: Int, targetH: Int): Bitmap? = withContext(Dispatchers.IO) {
         val uri = Uri.parse(uriString)

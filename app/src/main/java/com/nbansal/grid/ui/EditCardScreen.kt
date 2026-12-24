@@ -37,8 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -66,17 +64,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nbansal.grid.layout.PanZoom
-import com.nbansal.grid.sheet.MAX_CAPTION
-import com.nbansal.grid.sheet.MAX_LOCATION
+import com.nbansal.grid.sheet.Scope
 import com.nbansal.grid.sheet.Card
-import com.nbansal.grid.sheet.Slot
 import com.nbansal.grid.sheet.Stat
 import com.nbansal.grid.sheet.MAX_LABEL
 import com.nbansal.grid.sheet.MAX_STAT_NAME
 import com.nbansal.grid.layout.CardField
 import com.nbansal.grid.layout.CardTemplate
 import androidx.compose.foundation.border
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.mutableIntStateOf
@@ -97,43 +94,37 @@ private enum class EditTab(val label: String) { Text("Text"), Style("Style"), Fi
 @Composable
 fun EditCardScreen(vm: SheetViewModel, index: Int, onClose: () -> Unit) {
     val colors = GridTheme.colors
-    val cards by vm.cards.collectAsStateWithLifecycle()
+    // Immediate, so a text field sees its own keystroke before the next one arrives.
+    val cards by vm.cards.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val openId by vm.openId.collectAsStateWithLifecycle()
     val sheetStyle by vm.style.collectAsStateWithLifecycle()
     val sheetFilter by vm.filter.collectAsStateWithLifecycle()
     val card = cards.getOrNull(index)
-    if (card == null) {
+    if (loading) return LoadingBox()
+    if (card == null || openId == null) {
         LaunchedEffect(Unit) { onClose() }
         return
     }
     val id = card.id
-    var draft by remember(id) { mutableStateOf(card) }
+    val latest by rememberUpdatedState(card)
     var tab by remember { mutableStateOf(EditTab.Text) }
     var slot by remember(id) { mutableIntStateOf(0) }
-    val uris = draft.slots.map { it.uri }
-    val filterNow = draft.filterFor(sheetFilter)
+    val uris = card.slots.map { it.uri }
+    val filterNow = card.filterFor(sheetFilter)
     // One (filtered) bitmap per slot; keeps the previous ones while a slider drag recomputes.
     val bitmaps by produceState(emptyList<android.graphics.Bitmap?>(), uris, filterNow, id) {
-        value = draft.slots.indices.map { vm.photos.preview(draft, it, filterNow) }
+        value = card.slots.indices.map { vm.photos.preview(card, it, filterNow) }
     }
-    val tpl = draft.template
-    val effectiveStyle = draft.rawStyle(sheetStyle)
-    val resolvedFont = draft.resolveStyle(sheetStyle).font
-    val activeSlot = slot.coerceIn(0, draft.slots.size - 1)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val pickPhoto = rememberSinglePhotoPicker { uri ->
-        scope.launch {
-            val u = vm.importPhoto(uri)
-            draft = draft.copy(slots = draft.slots.mapIndexed { i, s -> if (i == activeSlot) Slot(u) else s })
-        }
-    }
-
-    fun save() { vm.replace(draft) }
-    fun saveAndClose() { save(); onClose() }
-    BackHandler { saveAndClose() }
+    val tpl = card.template
+    val effectiveStyle = card.rawStyle(sheetStyle)
+    val resolvedFont = card.resolveStyle(sheetStyle).font
+    val activeSlot = slot.coerceIn(0, card.slots.size - 1)
+    val pickPhoto = rememberSinglePhotoPicker { uri -> vm.replacePhoto(id, activeSlot, uri) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = ::saveAndClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Column {
                 Text("Edit card", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text("${index + 1} / ${cards.size} · ${tpl.displayName} ${tpl.sizeLabel}", style = MonoLabel, color = colors.muted)
@@ -160,7 +151,7 @@ fun EditCardScreen(vm: SheetViewModel, index: Int, onClose: () -> Unit) {
                     }
                     .pointerInput(id, activeSlot) {
                         detectTransformGestures { centroid, pan, z, _ ->
-                            val sl = draft.slots.getOrNull(activeSlot) ?: return@detectTransformGestures
+                            val sl = latest.slots.getOrNull(activeSlot) ?: return@detectTransformGestures
                             val b = bitmaps.getOrNull(activeSlot) ?: return@detectTransformGestures
                             val pxPerMm = size.width / tpl.cardWidthMm
                             val r = PanZoom.transform(
@@ -168,9 +159,7 @@ fun EditCardScreen(vm: SheetViewModel, index: Int, onClose: () -> Unit) {
                                 PanZoom.State(sl.zoom, sl.panX, sl.panY),
                                 centroid.x / pxPerMm, centroid.y / pxPerMm, pan.x / pxPerMm, pan.y / pxPerMm, z,
                             )
-                            draft = draft.copy(slots = draft.slots.mapIndexed { i, s ->
-                                if (i == activeSlot) s.copy(zoom = r.zoom, panX = r.panX, panY = r.panY) else s
-                            })
+                            vm.setCrop(id, activeSlot, r.zoom, r.panX, r.panY)
                         }
                     },
             ) {
@@ -179,7 +168,7 @@ fun EditCardScreen(vm: SheetViewModel, index: Int, onClose: () -> Unit) {
                     val nc = c.nativeCanvas
                     nc.save()
                     nc.scale(s, s)
-                    vm.renderer.drawCard(nc, draft, sheetStyle, bitmaps)
+                    vm.renderer.drawCard(nc, card, sheetStyle, bitmaps)
                     nc.restore()
                 }
                 if (tpl.windowCount > 1) {
@@ -191,13 +180,13 @@ fun EditCardScreen(vm: SheetViewModel, index: Int, onClose: () -> Unit) {
                 }
             }
         }
-        val hasPhoto = draft.slots.getOrNull(activeSlot)?.uri != null
+        val hasPhoto = card.slots.getOrNull(activeSlot)?.uri != null
         if (tpl.windowCount > 1) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                draft.slots.forEachIndexed { i, s ->
+                card.slots.forEachIndexed { i, s ->
                     val sel = i == activeSlot
                     Box(
                         Modifier.size(32.dp)
@@ -232,39 +221,15 @@ fun EditCardScreen(vm: SheetViewModel, index: Int, onClose: () -> Unit) {
         HorizontalDivider(color = colors.line)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
             when (tab) {
-                EditTab.Text -> TextTab(draft, effectiveStyle, resolvedFont, { draft = it }, { vm.applyCaptionToAll(draft) }) { vm.remove(id); onClose() }
-                EditTab.Style -> {
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("ONLY THIS CARD", style = MonoLabel, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = draft.styleOverride != null,
-                            onCheckedChange = { on ->
-                                draft = draft.copy(styleOverride = if (on) effectiveStyle else null)
-                            },
-                            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = Color.White),
-                        )
-                    }
-                    StyleControls(effectiveStyle) { s ->
-                        if (draft.styleOverride != null) draft = draft.copy(styleOverride = s) else vm.setStyle(s)
-                    }
-                }
-                EditTab.Filter -> {
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("ONLY THIS CARD", style = MonoLabel, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = draft.filterOverride != null,
-                            onCheckedChange = { on -> draft = draft.copy(filterOverride = if (on) sheetFilter else null) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = Color.White),
-                        )
-                    }
-                    FilterControls(
-                        filterNow, draft.slots.getOrNull(activeSlot)?.uri ?: draft.filledSlots.firstOrNull()?.uri, vm.photos,
-                    ) { f -> if (draft.filterOverride != null) draft = draft.copy(filterOverride = f) else vm.setFilter(f) }
-                }
+                EditTab.Text -> TextTab(vm, card, effectiveStyle, resolvedFont) { vm.remove(id); onClose() }
+                EditTab.Style -> StyleControls(effectiveStyle) { vm.updateStyle(Scope.Cards(setOf(id)), transform = it) }
+                EditTab.Filter -> FilterControls(
+                    filterNow, card.slots.getOrNull(activeSlot)?.uri ?: card.filledSlots.firstOrNull()?.uri, vm.photos,
+                ) { key, f -> vm.updateFilter(Scope.Cards(setOf(id)), key, f) }
             }
         }
         Button(
-            onClick = ::saveAndClose,
+            onClick = onClose,
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).height(52.dp),
             shape = MaterialTheme.shapes.small,
             colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White),
@@ -275,11 +240,10 @@ fun EditCardScreen(vm: SheetViewModel, index: Int, onClose: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TextTab(
-    draft: Card, style: com.nbansal.grid.sheet.CardStyle, font: com.nbansal.grid.sheet.CaptionFont, onChange: (Card) -> Unit,
-    onApplyAll: () -> Unit, onRemove: () -> Unit,
+    vm: SheetViewModel, card: Card, style: com.nbansal.grid.sheet.CardStyle, font: com.nbansal.grid.sheet.CaptionFont, onRemove: () -> Unit,
 ) {
     val colors = GridTheme.colors
-    val t = draft.template
+    val t = card.template
     var picking by remember { mutableStateOf(false) }
     Spacer(Modifier.height(16.dp))
     if (t.fields.isEmpty()) {
@@ -288,22 +252,22 @@ private fun TextTab(
     if (CardField.Caption in t.fields) {
         val long = t.captionMax > 40
         OutlinedTextField(
-            value = draft.caption,
-            onValueChange = { onChange(draft.copy(caption = (if (long) it else it.replace("\n", "")).take(t.captionMax))) },
+            value = card.caption,
+            onValueChange = { vm.setCaption(card.id, if (long) it else it.replace("\n", "")) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = !long,
             minLines = if (long) 3 else 1,
             label = { Text(when (t.id) { "postcard" -> "Note"; "bookmark" -> "Quote"; "ticket" -> "Title"; else -> "Caption" }) },
             textStyle = TextStyle(fontFamily = fontFamilyFor(font), fontSize = 24.sp),
-            supportingText = { Text("${draft.caption.length}/${t.captionMax}", style = MonoLabel, color = colors.muted) },
+            supportingText = { Text("${card.caption.length}/${t.captionMax}", style = MonoLabel, color = colors.muted) },
             keyboardOptions = KeyboardOptions(imeAction = if (long) ImeAction.Default else ImeAction.Done),
             shape = MaterialTheme.shapes.small,
         )
     }
     if (CardField.Label in t.fields) {
         OutlinedTextField(
-            value = draft.label,
-            onValueChange = { onChange(draft.copy(label = it.replace("\n", "").take(MAX_LABEL))) },
+            value = card.label,
+            onValueChange = { v -> vm.updateCard(card.id, "label:${card.id}") { it.copy(label = v.replace("\n", "").take(MAX_LABEL)) } },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             singleLine = true,
             label = { Text("Label") },
@@ -312,7 +276,10 @@ private fun TextTab(
             shape = MaterialTheme.shapes.small,
         )
     }
+    // Under Auto a date or place stays off the card until it is picked, typed or accepted here.
+    val auto = style.layout == null
     if (CardField.Date in t.fields) {
+        val hidden = auto && !card.showDate
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = { picking = true },
@@ -320,35 +287,38 @@ private fun TextTab(
                 border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
             ) {
                 Text(
-                    draft.date?.let { style.dateFormat.format(it) } ?: "Add date",
-                    style = MonoLabel, color = MaterialTheme.colorScheme.onSurface,
+                    card.date?.let { style.dateFormat.format(it) + if (hidden) " · tap to add" else "" } ?: "Add date",
+                    style = MonoLabel, color = if (hidden) colors.muted else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            if (draft.date != null) TextButton(onClick = { onChange(draft.copy(date = null)) }) {
+            if (card.date != null && !hidden) TextButton(onClick = { vm.setDate(card.id, null) }) {
                 Text("Clear", color = colors.muted)
             }
         }
     }
     if (CardField.Location in t.fields) {
+        val hidden = auto && !card.showPlace && card.location.isNotBlank()
         OutlinedTextField(
-            value = draft.location,
-            onValueChange = { onChange(draft.copy(location = it.replace("\n", "").take(MAX_LOCATION))) },
+            value = card.location,
+            onValueChange = { vm.setPlace(card.id, it.replace("\n", "")) },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             singleLine = true,
             label = { Text("Location") },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             shape = MaterialTheme.shapes.small,
         )
+        if (hidden) TextButton(onClick = { vm.setPlace(card.id, card.location) }) { Text("Show on card", color = colors.accent) }
     }
     if (CardField.Stats in t.fields) {
         Text("STATS", style = MonoLabel, color = colors.muted, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-        val stats = draft.stats.take(3)
+        val stats = card.stats.take(3)
+        fun setStats(key: String?, new: List<Stat>) = vm.updateCard(card.id, key) { it.copy(stats = new) }
         stats.forEachIndexed { i, st ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = st.name,
                     onValueChange = { v ->
-                        onChange(draft.copy(stats = stats.mapIndexed { j, s -> if (j == i) s.copy(name = v.replace("\n", "").take(MAX_STAT_NAME)) else s }))
+                        setStats("stat$i:${card.id}", stats.mapIndexed { j, s -> if (j == i) s.copy(name = v.replace("\n", "").take(MAX_STAT_NAME)) else s })
                     },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
@@ -360,7 +330,7 @@ private fun TextTab(
                             if (k <= st.stars) "★" else "☆",
                             Modifier.clickable {
                                 val v = if (k == st.stars) k - 1 else k
-                                onChange(draft.copy(stats = stats.mapIndexed { j, s -> if (j == i) s.copy(stars = v) else s }))
+                                setStats(null, stats.mapIndexed { j, s -> if (j == i) s.copy(stars = v) else s })
                             }.padding(horizontal = 3.dp, vertical = 8.dp),
                             color = colors.accent, fontSize = 22.sp,
                         )
@@ -371,20 +341,20 @@ private fun TextTab(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         if (CardField.Caption in t.fields) {
-            TextButton(onClick = onApplyAll) { Text("Apply caption to all", color = colors.accent) }
+            TextButton(onClick = { vm.applyCaptionToAll(card) }) { Text("Apply caption to all", color = colors.accent) }
         } else Spacer(Modifier.width(1.dp))
         TextButton(onClick = onRemove) { Text("Remove card", color = colors.muted) }
     }
     if (picking) {
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = (draft.date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedDateMillis = (card.date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         )
         DatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let {
-                        onChange(draft.copy(date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()))
+                        vm.setDate(card.id, Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
                     }
                     picking = false
                 }) { Text("OK", color = colors.accent) }

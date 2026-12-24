@@ -32,10 +32,10 @@ class FilteredPhotos(private val loader: PhotoLoader) {
     }
 
     /** ~300 DPI, filtered, not cached; the caller recycles it unless it is the same instance as the base. */
-    suspend fun forPrint(card: Card, slot: Int, settings: FilterSettings): Bitmap? {
+    suspend fun forPrint(card: Card, slot: Int, settings: FilterSettings, pxPerMm: Float = PhotoLoader.PRINT_PX_PER_MM): Bitmap? {
         val uri = card.slots.getOrNull(slot)?.uri ?: return null
         val win = card.template.photoWindows[slot]
-        val base = loader.forPrint(uri, win.width, win.height) ?: return null
+        val base = loader.forPrint(uri, win.width, win.height, pxPerMm) ?: return null
         if (settings.isIdentity) return base
         return run(base, win, settings, seed(card, slot)).also { base.recycle() }
     }

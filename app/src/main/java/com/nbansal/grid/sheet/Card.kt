@@ -11,6 +11,7 @@ const val MAX_CAPTION = 28
 const val MAX_LOCATION = 40
 const val MAX_LABEL = 24
 const val MAX_STAT_NAME = 12
+const val MAX_LOOK_NAME = 24
 
 /**
  * One photo window of a card. [uri] is null for an empty window. [panX]/[panY] are normalized to [-1, 1]
@@ -23,6 +24,17 @@ data class Slot(
     val zoom: Float = 1f,
     val panX: Float = 0f,
     val panY: Float = 0f,
+    /** This photo's own text while it shares a card, or a caption cut short by a smaller shape. */
+    val memo: CardText? = null,
+)
+
+@Serializable
+data class CardText(
+    val caption: String = "",
+    @Serializable(with = LocalDateSerializer::class) val date: LocalDate? = null,
+    val location: String = "",
+    val showDate: Boolean = false,
+    val showPlace: Boolean = false,
 )
 
 @Serializable
@@ -44,9 +56,28 @@ data class Card(
     val styleOverride: CardStyle? = null,
     /** When set, replaces the sheet-wide film filter for this card. */
     val filterOverride: FilterSettings? = null,
+    /** Under the Auto layout: whether the date / place is shown. Set by the user, never by EXIF import. */
+    val showDate: Boolean = false,
+    val showPlace: Boolean = false,
+    /** How many times the card is printed, 1..[MAX_COPIES]. */
+    val copies: Int = 1,
 ) {
     val template: CardTemplate get() = CardTemplate.byId(templateId)
     val content: FooterContent get() = FooterContent(caption, date, location)
+    val text: CardText get() = CardText(caption, date, location, showDate, showPlace)
+
+    /** The layout and lines this card shows under [style]; a null (Auto) layout follows [showDate]/[showPlace]. */
+    fun shown(style: CardStyle): Pair<FooterLayout, FooterContent> {
+        style.layout?.let { return it to content }
+        val d = date.takeIf { showDate }
+        val p = if (showPlace) location.trim() else ""
+        val layout = when {
+            p.isNotEmpty() -> FooterLayout.CaptionDateLocation
+            d != null -> FooterLayout.CaptionAndDate
+            else -> FooterLayout.CaptionOnly
+        }
+        return layout to FooterContent(caption, d, p)
+    }
     val filledSlots: List<Slot> get() = slots.filter { it.uri != null }
     /** The style the controls edit: the override when present, else the sheet's (still containing "Auto"). */
     fun rawStyle(sheet: CardStyle): CardStyle = styleOverride ?: sheet

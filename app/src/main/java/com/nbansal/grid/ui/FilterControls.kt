@@ -45,30 +45,32 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FilterControls(
-    settings: FilterSettings, sampleUri: String?, photos: FilteredPhotos, onChange: (FilterSettings) -> Unit,
+    settings: FilterSettings, sampleUri: String?, photos: FilteredPhotos,
+    /** The key names a slider, so one drag is one undo step. */
+    onChange: (key: String?, transform: (FilterSettings) -> FilterSettings) -> Unit,
 ) {
     val colors = GridTheme.colors
     SectionLabel("Film")
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(FilmFilter.All, key = { it.id }) { f ->
-            FilterThumb(f, settings.filterId == f.id, sampleUri, photos) { onChange(settings.withFilter(f)) }
+            FilterThumb(f, settings.filterId == f.id, sampleUri, photos) { onChange(null) { it.withFilter(f) } }
         }
     }
     SectionLabel("Intensity")
     LabeledSlider("", settings.intensity, 0f, 1f, { "${(it * 100).roundToInt()}%" }, settings.filterId != FilmFilter.None.id) {
-        onChange(settings.copy(intensity = it))
+        onChange("intensity") { s -> s.copy(intensity = it) }
     }
     SectionLabel("Effects")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(settings.grain, { onChange(settings.copy(grain = !settings.grain)) }) { Text("Grain", style = MonoLabel) }
-        Chip(settings.vignette, { onChange(settings.copy(vignette = !settings.vignette)) }) { Text("Vignette", style = MonoLabel) }
-        Chip(settings.lightLeak, { onChange(settings.copy(lightLeak = !settings.lightLeak)) }) { Text("Light leak", style = MonoLabel) }
+        Chip(settings.grain, { onChange(null) { it.copy(grain = !settings.grain) } }) { Text("Grain", style = MonoLabel) }
+        Chip(settings.vignette, { onChange(null) { it.copy(vignette = !settings.vignette) } }) { Text("Vignette", style = MonoLabel) }
+        Chip(settings.lightLeak, { onChange(null) { it.copy(lightLeak = !settings.lightLeak) } }) { Text("Light leak", style = MonoLabel) }
     }
     SectionLabel("Adjust")
     val signed: (Float) -> String = { "%+d".format((it * 100).roundToInt()) }
-    LabeledSlider("Brightness", settings.brightness, -1f, 1f, signed) { onChange(settings.copy(brightness = it)) }
-    LabeledSlider("Contrast", settings.contrast, -1f, 1f, signed) { onChange(settings.copy(contrast = it)) }
-    LabeledSlider("Warmth", settings.warmth, -1f, 1f, signed) { onChange(settings.copy(warmth = it)) }
+    LabeledSlider("Brightness", settings.brightness, -1f, 1f, signed) { onChange("brightness") { s -> s.copy(brightness = it) } }
+    LabeledSlider("Contrast", settings.contrast, -1f, 1f, signed) { onChange("contrast") { s -> s.copy(contrast = it) } }
+    LabeledSlider("Warmth", settings.warmth, -1f, 1f, signed) { onChange("warmth") { s -> s.copy(warmth = it) } }
     Spacer(Modifier.height(16.dp))
 }
 

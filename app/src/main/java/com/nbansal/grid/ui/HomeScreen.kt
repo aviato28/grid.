@@ -55,6 +55,7 @@ import com.nbansal.grid.draft.Draft
 import com.nbansal.grid.draft.timeAgo
 import com.nbansal.grid.sheet.SheetViewModel
 import com.nbansal.grid.sheet.commonTemplate
+import com.nbansal.grid.sheet.expandCopies
 import kotlinx.coroutines.launch
 import com.nbansal.grid.BuildConfig
 import com.nbansal.grid.ui.theme.GridTheme
@@ -144,6 +145,7 @@ private fun DraftRow(
     val colors = GridTheme.colors
     val thumb by produceState<ImageBitmap?>(null, d.id, d.updatedAt) { value = vm.draftThumbnail(d)?.asImageBitmap() }
     var menu by remember { mutableStateOf(false) }
+    val printed = expandCopies(d.cards).size
     val shape = commonTemplate(d.cards)?.displayName ?: if (d.cards.isEmpty()) "Empty" else "Mixed"
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp, 80.dp).background(androidx.compose.ui.graphics.Color.White).border(1.dp, colors.line)) {
@@ -152,7 +154,7 @@ private fun DraftRow(
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(d.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(
-                "${d.cards.size} ${if (d.cards.size == 1) "card" else "cards"} · $shape · edited ${timeAgo(System.currentTimeMillis(), d.updatedAt)}",
+                "$printed ${if (printed == 1) "card" else "cards"} · $shape · edited ${timeAgo(System.currentTimeMillis(), d.updatedAt)}",
                 style = MonoLabel, color = colors.muted,
             )
         }

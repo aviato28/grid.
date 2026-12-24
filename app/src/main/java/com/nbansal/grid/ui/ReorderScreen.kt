@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,9 +65,10 @@ import kotlin.math.roundToInt
 fun ReorderScreen(vm: SheetViewModel, onDone: () -> Unit) {
     val colors = GridTheme.colors
     val cards by vm.cards.collectAsStateWithLifecycle()
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val openId by vm.openId.collectAsStateWithLifecycle()
     val style by vm.style.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
-    val group by vm.groupByShape.collectAsStateWithLifecycle()
     val state = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -80,6 +82,12 @@ fun ReorderScreen(vm: SheetViewModel, onDone: () -> Unit) {
 
     fun endDrag() { draggedId = null }
 
+    if (loading || openId == null) {
+        if (!loading) LaunchedEffect(Unit) { onDone() }
+        LoadingBox()
+        return
+    }
+
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -87,12 +95,6 @@ fun ReorderScreen(vm: SheetViewModel, onDone: () -> Unit) {
                 Text("Long-press a card, then drag", style = MonoLabel, color = colors.muted)
             }
             TextButton(onClick = onDone) { Text("Done", color = colors.accent, fontWeight = FontWeight.Medium) }
-        }
-        if (group && cards.map { it.templateId }.distinct().size > 1) {
-            Text(
-                "Group same shapes is on: order applies within each shape group.",
-                Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MonoLabel, color = colors.muted,
-            )
         }
         HorizontalDivider(color = colors.line, modifier = Modifier.padding(top = 4.dp))
         Box(
@@ -122,7 +124,7 @@ fun ReorderScreen(vm: SheetViewModel, onDone: () -> Unit) {
                                     centre.y >= it.offset.y && centre.y < it.offset.y + it.size.height
                             }
                             val from = cardsNow.indexOfFirst { it.id == id }
-                            if (target != null && from >= 0 && target.index != from) vm.move(from, target.index)
+                            if (target != null && from >= 0 && target.index != from) vm.move(from, target.index, "move:$id")
                             val edge = 90.dp.toPx()
                             val step = when {
                                 pointer.y < edge -> -28f
