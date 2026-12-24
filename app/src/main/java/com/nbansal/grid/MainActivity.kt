@@ -1,6 +1,13 @@
 package com.nbansal.grid
 
 import android.os.Bundle
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -61,6 +68,8 @@ class MainActivity : ComponentActivity() {
                     snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
                 ) {
                     val nav = rememberNavController()
+                    // Outlives the editor, so its message survives closing it.
+                    val appScope = rememberCoroutineScope()
                     NavHost(nav, startDestination = "home", modifier = Modifier.padding(it)) {
                         composable("home") {
                             val scope = rememberCoroutineScope()
@@ -84,8 +93,22 @@ class MainActivity : ComponentActivity() {
                                 onPrint = sheetVm::startExport,
                             )
                         }
-                        composable("edit/{index}", arguments = listOf(navArgument("index") { type = NavType.IntType })) {
-                            EditCardScreen(sheetVm, it.arguments?.getInt("index") ?: 0) { nav.popBackStack() }
+                        composable(
+                            "edit/{index}",
+                            arguments = listOf(navArgument("index") { type = NavType.IntType }),
+                            enterTransition = { fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.9f) },
+                            popExitTransition = { fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.9f) },
+                        ) {
+                            EditCardScreen(
+                                sheetVm,
+                                it.arguments?.getInt("index") ?: 0,
+                                onLastRemoved = {
+                                    appScope.launch {
+                                        val result = snackbar.showSnackbar("Card removed", "Undo", duration = SnackbarDuration.Short)
+                                        if (result == SnackbarResult.ActionPerformed) sheetVm.undo()
+                                    }
+                                },
+                            ) { nav.popBackStack() }
                         }
                     }
                 }

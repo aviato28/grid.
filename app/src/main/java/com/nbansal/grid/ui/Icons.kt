@@ -30,5 +30,10 @@ object GridIcons {
     val Copies = icon("Copies", "M9 9 H20 V20 H9 Z M15 9 V4 H4 V15 H9")
     val Duplicate = icon("Duplicate", "M9 9 H20 V20 H9 Z M15 9 V4 H4 V15 H9 M14.5 12 V17 M12 14.5 H17")
     val Remove = icon("Remove", "M5 7 H19 M10 7 V4.5 H14 V7 M7 7 L8 20 H16 L17 7 M10.5 11 V16 M13.5 11 V16")
+    val Replace = icon("Replace", "M5 8 H19 M15 4 L19 8 L15 12 M19 16 H5 M9 12 L5 16 L9 20")
+    val Share = icon("Share", "M12 15 V4 M8 8 L12 4 L16 8 M5 13 V20 H19 V13")
+    val Calendar = icon("Calendar", "M5 6 H19 V20 H5 Z M5 10.5 H19 M9 4 V7.5 M15 4 V7.5")
+    val Pin = icon("Pin", "M12 21 C8 16.5 6 13.5 6 10 a6 6 0 0 1 12 0 C18 13.5 16 16.5 12 21 Z M12 8 V11.5")
+    val More = icon("More", "M12 5.5 V5.6 M12 12 V12.1 M12 18.5 V18.6")
     val Check = icon("Check", "M5 12.5 L10 17.5 L19 7")
 }
