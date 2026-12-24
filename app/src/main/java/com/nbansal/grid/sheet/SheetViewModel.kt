@@ -614,7 +614,8 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
     init {
         saved.get<String>(DRAFT_KEY)?.let { id ->
             _loading.value = true
-            viewModelScope.launch {
+            // Posted, not immediate: a quick disk read must not finish inside the constructor.
+            viewModelScope.launch(Dispatchers.Main) {
                 if (!openDraft(id) && draftId == null) setOpen(null)
                 _loading.value = false
             }
