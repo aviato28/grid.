@@ -62,7 +62,7 @@ fun LooksRow(vm: SheetViewModel, scope: Scope, modifier: Modifier = Modifier, en
     val looks by vm.looks.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<Look?>(null) }
     val haptic = LocalHapticFeedback.current
-    val sample = vm.lookSample(cards)
+    val sample = vm.lookSample(cards, scope)
     val match = SheetState(cards, style, filter).matchingLook(scope, looks)?.id
     LazyRow(
         modifier.alpha(if (enabled) 1f else 0.4f),

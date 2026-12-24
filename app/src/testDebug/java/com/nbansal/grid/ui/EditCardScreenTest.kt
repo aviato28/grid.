@@ -25,6 +25,7 @@ import com.nbansal.grid.ui.theme.GridTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 import java.time.LocalDate
 
@@ -201,6 +202,28 @@ class EditCardScreenTest : ScreenTest() {
         tapDescribed("More copies")
         assertEquals(2, vm.cards.value[3].copies)
         assertEquals(1, vm.cards.value[2].copies)
+    }
+
+    @Test fun theCropPillKeepsClearOfTheFieldsAndNothingMoves() {
+        open()
+        fun dateTop() = compose.onNodeWithText("Date · tap to add").fetchSemanticsNode().boundsInRoot.top
+        val before = dateTop()
+        tapDescribed("Photo, crop")
+        val pill = compose.onNodeWithText("Done").fetchSemanticsNode().boundsInRoot
+        assertEquals(before, dateTop(), 0.5f)
+        assertTrue(dateTop() - pill.bottom >= with(compose.density) { 8.dp.toPx() } - 0.5f)
+    }
+
+    @Test fun lookThumbsShowTheCardBeingEditedOrTheFirstSelected() {
+        val vm = sheetOf(5)
+        val cards = vm.cards.value
+        for (picked in listOf(listOf(cards[3]), listOf(cards[4], cards[2]))) {
+            val sample = vm.lookSample(cards, Scope.Cards(picked.map { it.id }.toSet()))
+            val first = picked.minBy { cards.indexOf(it) }
+            assertEquals(first.caption, sample.caption)
+            assertEquals(first.slots[0], sample.slots[0])
+        }
+        assertEquals(cards[0].caption, vm.lookSample(cards).caption)
     }
 
     @Test fun theFieldLiesOnThePrintedLine() {

@@ -34,9 +34,7 @@ object GridIcons {
     val Share = icon("Share", "M12 15 V4 M8 8 L12 4 L16 8 M5 13 V20 H19 V13")
     val Calendar = icon("Calendar", "M5 6 H19 V20 H5 Z M5 10.5 H19 M9 4 V7.5 M15 4 V7.5")
     val Pin = icon("Pin", "M12 21 C8 16.5 6 13.5 6 10 a6 6 0 0 1 12 0 C18 13.5 16 16.5 12 21 Z M12 8 V11.5")
-    val More = icon("More", "M12 5.5 V5.6 M12 12 V12.1 M12 18.5 V18.6")
+    val More = icon("More", "M12 5.5 V5.6 M12 12 V12.1 M12 18.5 V18.6", width = 2.8f)
     val Check = icon("Check", "M5 12.5 L10 17.5 L19 7")
-    val More = icon("More", "M12 5.5 v0.01 M12 12 v0.01 M12 18.5 v0.01", width = 3f)
-    val Share = icon("Share", "M12 15 V4 M8 8 L12 4 L16 8 M7 11 H5 V20 H19 V11 H17")
     val Download = icon("Download", "M12 4 V15 M8 11 L12 15 L16 11 M5 20 H19")
 }

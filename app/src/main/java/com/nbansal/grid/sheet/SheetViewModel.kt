@@ -511,13 +511,14 @@ class SheetViewModel(app: Application, private val saved: SavedStateHandle = Sav
 
 
     /**
-     * The card the look thumbnails show: the first photo of the sheet with its caption, on a Mini. Equal for
-     * equal content, so it can key a recomposition.
+     * The card the look thumbnails show: the first card in [scope] (the one being edited, or the first selected)
+     * with its photo and caption, on a Mini. Equal for equal content, so it can key a recomposition.
      */
-    fun lookSample(cards: List<Card>): Card {
-        val c = cards.firstOrNull { it.filledSlots.isNotEmpty() }
+    fun lookSample(cards: List<Card>, scope: Scope = Scope.All): Card {
+        val inScope = cards.filter { it.id in scope }.ifEmpty { cards }
+        val c = inScope.firstOrNull { it.filledSlots.isNotEmpty() } ?: inScope.firstOrNull()
         return Card(
-            id = 0, slots = listOf(c?.filledSlots?.first() ?: Slot()),
+            id = 0, slots = listOf(c?.filledSlots?.firstOrNull() ?: Slot()),
             caption = c?.caption?.take(CardTemplate.Mini.captionMax)?.ifBlank { null } ?: "hello",
             date = c?.date ?: LocalDate.now(), location = c?.location.orEmpty(),
             showDate = c?.showDate == true, showPlace = c?.showPlace == true,
